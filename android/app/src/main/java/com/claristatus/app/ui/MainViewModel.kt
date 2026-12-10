@@ -1,8 +1,14 @@
 package com.claristatus.app.ui
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.IBinder
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.claristatus.app.data.model.CompressionPreset
@@ -11,12 +17,12 @@ import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
-import com.claristatus.app.domain.Media3VideoTranscoder
 import com.claristatus.app.domain.ShareManager
 import com.claristatus.app.domain.TargetConfigResolver
 import com.claristatus.app.domain.ThumbnailExtractor
 import com.claristatus.app.domain.VideoMetadataExtractor
 import com.claristatus.app.domain.VideoSplitter
+import com.claristatus.app.service.CompressionService
 import com.claristatus.app.service.TranscodeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,7 +37,49 @@ import java.io.File
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val metadataExtractor = VideoMetadataExtractor(application)
-    private val transcoder = Media3VideoTranscoder(application)
+
+    // Bound CompressionService: the service owns encode work; this ViewModel
+    // only mirrors the service's state into _transcodeState for the UI.
+    private var compressionService: CompressionService? = null
+    private var serviceBound = false
+    private var serviceStateJob: Job? = null
+
+    /** True while a batch started from this ViewModel is in flight. */
+    private var batchActive = false
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            compressionService = (binder as CompressionService.LocalBinder).service
+            serviceBound = true
+            serviceStateJob?.cancel()
+            serviceStateJob = viewModelScope.launch {
+                compressionService?.transcodeState?.collect { state ->
+                    if (state is TranscodeState.Success ||
+                        state is TranscodeState.BatchSuccess ||
+                        state is TranscodeState.Error ||
+                        state is TranscodeState.Cancelled
+                    ) {
+                        batchActive = false
+                    }
+                    _transcodeState.value = state
+                }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            compressionService = null
+            serviceBound = false
+            serviceStateJob?.cancel()
+        }
+    }
+
+    init {
+        // Re-attach to a batch that is still running in the service after this
+        // process was recreated (e.g. the user left the app mid-encode).
+        // No BIND_AUTO_CREATE: binds only if the service is already running.
+        val intent = Intent(getApplication(), CompressionService::class.java)
+        getApplication<Application>().bindService(intent, serviceConnection, 0)
+    }
 
     private val _selectedUri = MutableStateFlow<Uri?>(null)
     val selectedUri: StateFlow<Uri?> = _selectedUri.asStateFlow()
@@ -241,71 +289,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Compresses all split parts in one go sequentially.
+     *
+     * The encode work runs in the foreground [CompressionService], not in
+     * viewModelScope, so it survives the user leaving the app. This method
+     * starts the service and binds to it; the service's state is mirrored
+     * into [transcodeState] by [serviceConnection].
      */
-    fun startBatchCompression(context: android.content.Context): Boolean {
+    fun startBatchCompression(context: Context): Boolean {
         val uri = _selectedUri.value ?: return false
         val segments = _splitSegments.value
         if (segments.isEmpty()) return false
 
-        val preset = _currentPreset.value
-        val meta = _metadata.value
-        val outputDir = File(context.cacheDir, "videos").apply { mkdirs() }
-
-        viewModelScope.launch {
-            val completedSegments = mutableListOf<SplitSegment>()
-
-            for ((index, segment) in segments.withIndex()) {
-                val currentPartNumber = index + 1
-                _transcodeState.value = TranscodeState.Processing(
-                    progressPercentage = 0,
-                    currentPart = currentPartNumber,
-                    totalParts = segments.size
-                )
-
-                val outputFile = File(outputDir, "Story_Part${currentPartNumber}_${System.currentTimeMillis()}.mp4")
-
-                val result = transcoder.transcodeSegment(
-                    sourceUri = uri,
-                    outputFile = outputFile,
-                    trimRange = segment.trimRange,
-                    preset = preset,
-                    sourceWidth = meta?.displayWidth ?: 0,
-                    sourceHeight = meta?.displayHeight ?: 0,
-                    framingMode = _framingMode.value,
-                    rotationAngle = _rotationAngle.value,
-                    hasIntroAnimation = segment.hasIntroAnimation,
-                    onProgress = { progress ->
-                        _transcodeState.value = TranscodeState.Processing(
-                            progressPercentage = progress,
-                            currentPart = currentPartNumber,
-                            totalParts = segments.size
-                        )
-                    }
-                )
-
-                if (result.isSuccess) {
-                    completedSegments.add(segment.copy(outputFile = outputFile, isCompleted = true))
-                } else {
-                    val ex = result.exceptionOrNull()
-                    val errorMsg = ex?.localizedMessage ?: "Encoding failed"
-                    _transcodeState.value = TranscodeState.Error("Part $currentPartNumber failed: $errorMsg", ex)
-                    return@launch
-                }
-            }
-
-            // All parts finished successfully!
-            _transcodeState.value = TranscodeState.BatchSuccess(
-                completedParts = completedSegments,
-                preset = preset
-            )
-        }
-
+        val intent = CompressionService.createStartBatchIntent(
+            context = context,
+            sourceUri = uri,
+            segments = segments,
+            preset = _currentPreset.value,
+            sourceWidth = _metadata.value?.displayWidth ?: 0,
+            sourceHeight = _metadata.value?.displayHeight ?: 0,
+            framingMode = _framingMode.value,
+            rotationAngle = _rotationAngle.value
+        )
+        batchActive = true
+        _transcodeState.value = TranscodeState.Processing(
+            progressPercentage = 0,
+            currentPart = 1,
+            totalParts = segments.size
+        )
+        ContextCompat.startForegroundService(context, intent)
+        bindToService(context)
         return true
     }
 
+    private fun bindToService(context: Context) {
+        if (serviceBound) return
+        val intent = Intent(context, CompressionService::class.java)
+        context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
     fun cancelCompression() {
-        transcoder.cancelCurrentJob()
+        if (batchActive) {
+            batchActive = false
+            val app = getApplication<Application>()
+            app.startService(CompressionService.createCancelIntent(app))
+        }
         _transcodeState.value = TranscodeState.Idle
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        serviceStateJob?.cancel()
+        if (serviceBound) {
+            try {
+                getApplication<Application>().unbindService(serviceConnection)
+            } catch (_: IllegalArgumentException) {
+                // Already unbound.
+            }
+            serviceBound = false
+        }
     }
 
 
