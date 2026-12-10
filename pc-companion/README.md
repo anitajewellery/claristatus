@@ -56,6 +56,18 @@ Thanks to **UDP Auto-Discovery**:
 
 ---
 
+## 📡 HTTP API (for the Android app)
+
+* `GET /status` — companion + WhatsApp connection state.
+* `GET /qr` — current pairing QR (if any).
+* `POST /set-phone` — `{ "phone": "<digits with country code>" }`.
+* `POST /send-hd` — raw MP4 body, `x-target-phone` header. Answers **202 Accepted** with `{ accepted, jobId, status: "uploading" }` as soon as the video is fully received — the WhatsApp upload continues in the background, so the phone's 60 s timeout can never fire on a healthy upload.
+* `GET /send-status/:jobId` — poll for the outcome: `status` is `uploading` | `delivered` | `failed` (`delivered` carries the user-facing `message`; `failed` carries `error`). The phone **must** poll this after a 202: the 202 only means "received by the PC", not "delivered to WhatsApp".
+
+**Job store semantics:** jobs live only in the companion's memory (max 50 kept, older than 1 h dropped) — a companion restart wipes all jobs, so a `jobId` from before a restart is unknown afterwards. An unknown or expired `jobId` returns **404 `{ "error": "Unknown send job" }`** — the phone must treat 404 as `failed` (stop polling immediately, show the send as failed), never poll to the end of its window. A stream error after the 202, or a WhatsApp send that never settles, marks the job `failed` (settle timeout 10 min — longer than the phone's ~5 min poll window, so a genuinely slow upload can still land as `delivered`).
+
+---
+
 ## 🔒 Privacy & Security
 
 * **100% Local**: Runs strictly on your Local Area Network (LAN). No cloud servers, proxies, or analytics.
