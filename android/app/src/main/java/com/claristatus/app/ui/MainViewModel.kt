@@ -54,6 +54,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             serviceStateJob?.cancel()
             serviceStateJob = viewModelScope.launch {
                 compressionService?.transcodeState?.collect { state ->
+                    if (state is TranscodeState.Processing) {
+                        // A fresh ViewModel re-attached to a running batch
+                        // learns it is active, so Cancel works after
+                        // process death (PR 1 review).
+                        batchActive = true
+                    }
                     if (state is TranscodeState.Success ||
                         state is TranscodeState.BatchSuccess ||
                         state is TranscodeState.Error ||

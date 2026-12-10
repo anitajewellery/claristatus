@@ -18,7 +18,9 @@ enum class LandscapeFramingMode(val label: String) {
  */
 enum class RotationAngle(val degrees: Float, val label: String) {
     CLOCKWISE_90(90f, "90° Clockwise"),
-    COUNTERCLOCKWISE_270(270f, "270° Counter-Clockwise");
+    // 270f clockwise == 90° counter-clockwise (PR 1 review: the old
+    // "270° Counter-Clockwise" label described the opposite orientation).
+    COUNTERCLOCKWISE_270(270f, "90° Counter-Clockwise");
 
     fun flipped(): RotationAngle =
         if (this == CLOCKWISE_90) COUNTERCLOCKWISE_270 else CLOCKWISE_90
