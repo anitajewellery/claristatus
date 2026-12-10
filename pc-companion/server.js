@@ -112,6 +112,12 @@ let eventListeners = {
 const sendJobs = new Map();
 const SEND_JOB_MAX = 50;
 const SEND_JOB_TTL_MS = 60 * 60 * 1000;
+// A background send that never settles (e.g. the WhatsApp socket died
+// mid-upload) must not leave the job 'uploading' forever: after this long
+// the job is marked 'failed'. 10 min is deliberately longer than the
+// phone's ~5 min poll window, so a genuinely slow upload the phone already
+// stopped watching can still land as 'delivered'.
+const SEND_JOB_SETTLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 function trackSendJob(job) {
     const now = Date.now();
@@ -368,6 +374,9 @@ export function startCompanionServer(callbacks = {}) {
             const totalMb = contentLength > 0 ? (contentLength / (1024 * 1024)).toFixed(1) : '?';
             let receivedBytes = 0;
             const chunks = [];
+            // Set once the body is fully received ('end'); the 'error'
+            // handler below marks it failed if the stream dies after that.
+            let job = null;
 
             eventListeners.onUploadEvent({
                 type: 'upload_start',
@@ -406,7 +415,7 @@ export function startCompanionServer(callbacks = {}) {
                 }
 
                 const sizeMb = (videoBuffer.length / (1024 * 1024)).toFixed(1);
-                const job = {
+                job = {
                     jobId: crypto.randomUUID(),
                     status: 'uploading',
                     targetPhone,
@@ -443,18 +452,27 @@ export function startCompanionServer(callbacks = {}) {
                 // Continue the WhatsApp send in the background. The outcome
                 // is recorded on the job (polled via /send-status/:jobId)
                 // and forwarded to the Electron UI via onUploadEvent.
+                // The settle timeout bounds a send that never resolves or
+                // rejects (e.g. socket died mid-upload): the job is marked
+                // 'failed' instead of staying 'uploading' forever.
                 const currentSock = sock;
                 (async () => {
+                    let settleTimer = null;
                     try {
                         if (!currentSock) {
                             throw new Error('WhatsApp disconnected before the video could be sent. Please reconnect and send again.');
                         }
                         const recipientJid = `${targetPhone}@s.whatsapp.net`;
-                        await currentSock.sendMessage(recipientJid, {
-                            video: videoBuffer,
-                            caption: '1080p Full HD Status (Forward this to My Status)',
-                            mimetype: 'video/mp4'
-                        });
+                        await Promise.race([
+                            currentSock.sendMessage(recipientJid, {
+                                video: videoBuffer,
+                                caption: '1080p Full HD Status (Forward this to My Status)',
+                                mimetype: 'video/mp4'
+                            }),
+                            new Promise((_, reject) => {
+                                settleTimer = setTimeout(() => reject(new Error(`Timed out waiting for WhatsApp to accept the video (${Math.round(SEND_JOB_SETTLE_TIMEOUT_MS / 60000)} min). Check WhatsApp — it may still arrive.`)), SEND_JOB_SETTLE_TIMEOUT_MS);
+                            })
+                        ]);
 
                         job.status = 'delivered';
                         job.message = '1080p video delivered to WhatsApp! Open WhatsApp, tap Forward (➔), and choose My Status.';
@@ -476,12 +494,23 @@ export function startCompanionServer(callbacks = {}) {
                             error: job.error,
                             timestamp: new Date().toLocaleTimeString()
                         });
+                    } finally {
+                        if (settleTimer) clearTimeout(settleTimer);
                     }
                 })();
             });
 
             req.on('error', (err) => {
                 console.error('[Companion] Stream error:', err);
+                // If the body was already in and the 202 already sent, a
+                // job exists: a failed stream means the send can no longer
+                // be trusted, so mark it failed instead of leaving it
+                // 'uploading' forever. (If the error hit mid-body there is
+                // no job yet — the phone gets the 500 below.)
+                if (job && job.status === 'uploading') {
+                    job.status = 'failed';
+                    job.error = `Upload stream failed: ${err.message}`;
+                }
                 eventListeners.onUploadEvent({
                     type: 'upload_error',
                     stage: 'failed',
@@ -511,6 +540,9 @@ export function startCompanionServer(callbacks = {}) {
     // status: 'uploading' (still sending to WhatsApp) | 'delivered' |
     // 'failed' (see `error`). 'delivered' carries the same user-facing
     // `message` /send-hd used to return, so the phone can show it unchanged.
+    // Unknown or expired jobId (jobs live in memory only — a companion
+    // restart wipes them) answers 404; the phone must treat 404 as
+    // 'failed' (stop polling at once), never poll to the end of its window.
     app.get('/send-status/:jobId', (req, res) => {
         const job = sendJobs.get(req.params.jobId);
         if (!job) {
