@@ -440,8 +440,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 existing != null -> {
                     // A previous attempt ended without a jobId and without
                     // a terminal result we recorded (e.g. it was cancelled
-                    // mid-POST): its outcome is unknown, so do not re-POST.
-                    rejectMessage = "The previous send's outcome is unknown. Check WhatsApp before sending this video again."
+                    // mid-POST): its outcome is unknown. Warn once and
+                    // clear the entry instead of blocking this part
+                    // forever — the next tap sends fresh, after the user
+                    // has had the chance to check WhatsApp. No POST on
+                    // this tap. Clearing under the lock is race-free: a
+                    // jobId is recorded (also under the lock) before the
+                    // send coroutine can finish or be cancelled, so no
+                    // jobId can arrive late for an entry seen here with
+                    // running == false and jobId == null.
+                    existing.acceptedCallbacks.clear()
+                    existing.resultCallbacks.clear()
+                    pendingCompanionSends.remove(fileKey)
+                    rejectMessage = "The previous send's outcome is unknown. Check WhatsApp first — if the video didn't arrive, tap Send again to send it fresh."
                 }
                 else -> {
                     val entry = PendingCompanionSend(ip.trim(), port)
