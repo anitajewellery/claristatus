@@ -56,6 +56,16 @@ Thanks to **UDP Auto-Discovery**:
 
 ---
 
+## 📡 HTTP API (for the Android app)
+
+* `GET /status` — companion + WhatsApp connection state.
+* `GET /qr` — current pairing QR (if any).
+* `POST /set-phone` — `{ "phone": "<digits with country code>" }`.
+* `POST /send-hd` — raw MP4 body, `x-target-phone` header. Answers **202 Accepted** with `{ accepted, jobId, status: "uploading" }` as soon as the video is fully received — the WhatsApp upload continues in the background, so the phone's 60 s timeout can never fire on a healthy upload.
+* `GET /send-status/:jobId` — poll for the outcome: `status` is `uploading` | `delivered` | `failed` (`delivered` carries the user-facing `message`; `failed` carries `error`). The phone **must** poll this after a 202: the 202 only means "received by the PC", not "delivered to WhatsApp".
+
+---
+
 ## 🔒 Privacy & Security
 
 * **100% Local**: Runs strictly on your Local Area Network (LAN). No cloud servers, proxies, or analytics.

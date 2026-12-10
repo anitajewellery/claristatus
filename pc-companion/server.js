@@ -9,6 +9,7 @@ import qrcodeTerminal from 'qrcode-terminal';
 import QRCode from 'qrcode';
 import pino from 'pino';
 import fs from 'fs';
+import crypto from 'crypto';
 import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
@@ -48,11 +49,91 @@ let isConnected = false;
 let currentQRDataUrl = null;
 let currentRawQR = null;
 
+// --- Single-socket guard (fix for reconnect conflicts, audit C2) ---
+// Baileys treats two live sockets on one auth dir as a conflict ("replaced"),
+// which caused connect/kick loops and intermittent /send-hd 503s. These
+// guards guarantee at most one socket exists at a time:
+//  * clientGeneration: bumped on every (re)start request; a start that was
+//    superseded while awaiting auth/version aborts before creating a socket,
+//    and event handlers from a superseded socket are ignored.
+//  * clientStarting / startQueued: serialises overlapping start requests so
+//    a second start can never run while one is in flight.
+//  * reconnectTimer: a single pending reconnect timer; scheduling a new one
+//    cancels the old one, so close events can never stack up reconnects.
+let clientGeneration = 0;
+let clientStarting = false;
+let startQueued = false;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+const RECONNECT_BASE_MS = 3000;
+const RECONNECT_MAX_MS = 30000;
+
+/** End the current socket (if any) and detach its handlers. Safe to call repeatedly. */
+function endCurrentSocket() {
+    if (!sock) return;
+    const old = sock;
+    sock = null;
+    try { old.ev.removeAllListeners('connection.update'); } catch (_) {}
+    try { old.ev.removeAllListeners('creds.update'); } catch (_) {}
+    try { old.end(undefined); } catch (_) {}
+}
+
+/** Schedule a (re)start, replacing any pending one. Delay backs off with each attempt. */
+function scheduleReconnect(delayMs) {
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        startWhatsAppClient();
+    }, delayMs);
+}
+
+function nextReconnectDelay() {
+    const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * Math.pow(2, reconnectAttempts));
+    reconnectAttempts += 1;
+    return delay;
+}
+
 let eventListeners = {
     onQr: () => {},
     onConnectionChange: () => {},
     onUploadEvent: () => {}
 };
+
+// --- /send-hd send jobs (fix for false timeouts, audit C1) ---
+// The phone's read timeout is 60 s, but the WhatsApp CDN upload can take
+// longer on a slow uplink. /send-hd therefore answers 202 Accepted as soon
+// as the video is fully received, and the WhatsApp send continues in the
+// background. The phone polls GET /send-status/:jobId for the final outcome
+// ('uploading' | 'delivered' | 'failed'). Jobs live in memory only and are
+// pruned (max 50 kept, older than 1 h dropped).
+const sendJobs = new Map();
+const SEND_JOB_MAX = 50;
+const SEND_JOB_TTL_MS = 60 * 60 * 1000;
+
+function trackSendJob(job) {
+    const now = Date.now();
+    for (const [id, existing] of sendJobs) {
+        if (now - existing.createdAt > SEND_JOB_TTL_MS) sendJobs.delete(id);
+    }
+    while (sendJobs.size >= SEND_JOB_MAX) {
+        sendJobs.delete(sendJobs.keys().next().value);
+    }
+    sendJobs.set(job.jobId, job);
+}
+
+function publicSendJob(job) {
+    return {
+        jobId: job.jobId,
+        status: job.status,
+        targetPhone: job.targetPhone,
+        sizeMb: job.sizeMb,
+        ...(job.message ? { message: job.message } : {}),
+        ...(job.error ? { error: job.error } : {})
+    };
+}
 
 export function getLocalIpAddress() {
     const interfaces = os.networkInterfaces();
@@ -86,10 +167,15 @@ export function getCompanionStatus() {
 
 export async function logoutAndReset() {
     try {
-        if (sock) {
-            try { sock.end(undefined); } catch (_) {}
-            sock = null;
+        // Invalidate any start currently in flight (it must not create a
+        // socket from the pre-wipe auth state) and drop any pending reconnect.
+        clientGeneration += 1;
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
         }
+        reconnectAttempts = 0;
+        endCurrentSocket();
         isConnected = false;
         currentQRDataUrl = null;
         currentRawQR = null;
@@ -111,7 +197,7 @@ export async function logoutAndReset() {
         }
 
         eventListeners.onConnectionChange({ isConnected: false, reason: 'unlinked' });
-        setTimeout(() => startWhatsAppClient(), 400);
+        scheduleReconnect(400);
         return { success: true };
     } catch (err) {
         console.error('[Companion] Reset error:', err);
@@ -120,7 +206,20 @@ export async function logoutAndReset() {
 }
 
 async function startWhatsAppClient() {
+    // Serialise starts: if one is already in flight, remember that another
+    // was requested and run it (once) when the in-flight start finishes.
+    // A bare early return here would drop the request entirely.
+    if (clientStarting) {
+        startQueued = true;
+        return;
+    }
+    clientStarting = true;
+    const myGeneration = ++clientGeneration;
     try {
+        // Close any previous socket BEFORE creating a new one, so two
+        // sockets on this auth dir can never be alive at the same time.
+        endCurrentSocket();
+
         if (!fs.existsSync(AUTH_DIR)) {
             fs.mkdirSync(AUTH_DIR, { recursive: true });
         }
@@ -136,6 +235,10 @@ async function startWhatsAppClient() {
             console.log('[Baileys] Using default protocol version:', version.join('.'));
         }
 
+        // Superseded while awaiting auth/version (e.g. logout/reset or a
+        // newer start request): do not create a socket at all.
+        if (myGeneration !== clientGeneration) return;
+
         sock = makeWASocket({
             version,
             auth: state,
@@ -147,6 +250,10 @@ async function startWhatsAppClient() {
         sock.ev.on('creds.update', saveCreds);
 
         sock.ev.on('connection.update', async (update) => {
+            // Ignore events from a socket that has been superseded by a
+            // newer start (its 'close' must not schedule another reconnect).
+            if (myGeneration !== clientGeneration) return;
+
             const { connection, lastDisconnect, qr } = update;
 
             if (qr) {
@@ -175,13 +282,14 @@ async function startWhatsAppClient() {
                 eventListeners.onConnectionChange({ isConnected: false, shouldReconnect });
 
                 if (shouldReconnect) {
-                    setTimeout(() => startWhatsAppClient(), 3000);
+                    scheduleReconnect(nextReconnectDelay());
                 } else {
                     console.log('[Baileys] Session logged out. Needs fresh QR code.');
                     logoutAndReset();
                 }
             } else if (connection === 'open') {
                 isConnected = true;
+                reconnectAttempts = 0;
                 currentQRDataUrl = null;
                 currentRawQR = null;
                 console.log('✓ [Baileys] WhatsApp Connected & Ready for 1080p status uploads!');
@@ -190,6 +298,14 @@ async function startWhatsAppClient() {
         });
     } catch (err) {
         console.error('[Baileys] Error starting client:', err);
+    } finally {
+        clientStarting = false;
+        if (startQueued) {
+            startQueued = false;
+            // Deferred so a queued duplicate start can't run while this one
+            // is still unwinding; scheduleReconnect dedups if it is already pending.
+            setTimeout(() => startWhatsAppClient(), 0);
+        }
     }
 }
 
@@ -283,58 +399,85 @@ export function startCompanionServer(callbacks = {}) {
                 });
             });
 
-            req.on('end', async () => {
-                try {
-                    const videoBuffer = Buffer.concat(chunks);
-                    if (!videoBuffer.length) {
-                        return res.status(400).json({ error: 'No video payload received' });
-                    }
-
-                    const sizeMb = (videoBuffer.length / (1024 * 1024)).toFixed(1);
-                    eventListeners.onUploadEvent({
-                        type: 'upload_progress',
-                        stage: 'transmitting',
-                        targetPhone,
-                        percent: 98,
-                        sizeMb,
-                        receivedMb: sizeMb,
-                        totalMb: sizeMb,
-                        message: 'Injecting 1080p FHD stream to WhatsApp...',
-                        timestamp: new Date().toLocaleTimeString()
-                    });
-
-                    const recipientJid = `${targetPhone}@s.whatsapp.net`;
-                    await sock.sendMessage(recipientJid, {
-                        video: videoBuffer,
-                        caption: '1080p Full HD Status (Forward this to My Status)',
-                        mimetype: 'video/mp4'
-                    });
-
-                    eventListeners.onUploadEvent({
-                        type: 'upload_success',
-                        stage: 'completed',
-                        targetPhone,
-                        sizeMb,
-                        percent: 100,
-                        timestamp: new Date().toLocaleTimeString()
-                    });
-
-                    res.json({
-                        success: true,
-                        message: '1080p video delivered to WhatsApp! Open WhatsApp, tap Forward (➔), and choose My Status.'
-                    });
-                } catch (err) {
-                    console.error('[Companion] Error delivering video:', err);
-                    eventListeners.onUploadEvent({
-                        type: 'upload_error',
-                        stage: 'failed',
-                        error: err.message,
-                        timestamp: new Date().toLocaleTimeString()
-                    });
-                    if (!res.headersSent) {
-                        res.status(500).json({ error: err.message || 'Failed to send video via WhatsApp' });
-                    }
+            req.on('end', () => {
+                const videoBuffer = Buffer.concat(chunks);
+                if (!videoBuffer.length) {
+                    return res.status(400).json({ error: 'No video payload received' });
                 }
+
+                const sizeMb = (videoBuffer.length / (1024 * 1024)).toFixed(1);
+                const job = {
+                    jobId: crypto.randomUUID(),
+                    status: 'uploading',
+                    targetPhone,
+                    sizeMb,
+                    createdAt: Date.now()
+                };
+                trackSendJob(job);
+
+                eventListeners.onUploadEvent({
+                    type: 'upload_progress',
+                    stage: 'transmitting',
+                    targetPhone,
+                    percent: 98,
+                    sizeMb,
+                    receivedMb: sizeMb,
+                    totalMb: sizeMb,
+                    message: 'Injecting 1080p FHD stream to WhatsApp...',
+                    timestamp: new Date().toLocaleTimeString()
+                });
+
+                // Reply BEFORE the WhatsApp upload: the phone gives up after
+                // 60 s, but the WhatsApp CDN upload can take longer on a slow
+                // uplink. The 202 only means "received by this PC" — the
+                // phone must poll GET /send-status/:jobId for the real
+                // outcome ('delivered' / 'failed'). Deliberately no
+                // `success: true` here: delivery has not happened yet.
+                res.status(202).json({
+                    accepted: true,
+                    jobId: job.jobId,
+                    status: 'uploading',
+                    message: 'Video received by your PC — uploading to WhatsApp now. It will appear in your WhatsApp chat shortly; forward it to My Status from there.'
+                });
+
+                // Continue the WhatsApp send in the background. The outcome
+                // is recorded on the job (polled via /send-status/:jobId)
+                // and forwarded to the Electron UI via onUploadEvent.
+                const currentSock = sock;
+                (async () => {
+                    try {
+                        if (!currentSock) {
+                            throw new Error('WhatsApp disconnected before the video could be sent. Please reconnect and send again.');
+                        }
+                        const recipientJid = `${targetPhone}@s.whatsapp.net`;
+                        await currentSock.sendMessage(recipientJid, {
+                            video: videoBuffer,
+                            caption: '1080p Full HD Status (Forward this to My Status)',
+                            mimetype: 'video/mp4'
+                        });
+
+                        job.status = 'delivered';
+                        job.message = '1080p video delivered to WhatsApp! Open WhatsApp, tap Forward (➔), and choose My Status.';
+                        eventListeners.onUploadEvent({
+                            type: 'upload_success',
+                            stage: 'completed',
+                            targetPhone,
+                            sizeMb,
+                            percent: 100,
+                            timestamp: new Date().toLocaleTimeString()
+                        });
+                    } catch (err) {
+                        console.error('[Companion] Error delivering video:', err);
+                        job.status = 'failed';
+                        job.error = err.message || 'Failed to send video via WhatsApp';
+                        eventListeners.onUploadEvent({
+                            type: 'upload_error',
+                            stage: 'failed',
+                            error: job.error,
+                            timestamp: new Date().toLocaleTimeString()
+                        });
+                    }
+                })();
             });
 
             req.on('error', (err) => {
@@ -362,6 +505,18 @@ export function startCompanionServer(callbacks = {}) {
                 res.status(500).json({ error: err.message });
             }
         }
+    });
+
+    // Outcome of a /send-hd upload, polled by the phone after the 202 reply.
+    // status: 'uploading' (still sending to WhatsApp) | 'delivered' |
+    // 'failed' (see `error`). 'delivered' carries the same user-facing
+    // `message` /send-hd used to return, so the phone can show it unchanged.
+    app.get('/send-status/:jobId', (req, res) => {
+        const job = sendJobs.get(req.params.jobId);
+        if (!job) {
+            return res.status(404).json({ error: 'Unknown send job' });
+        }
+        res.json(publicSendJob(job));
     });
 
     const localIp = getLocalIpAddress();
