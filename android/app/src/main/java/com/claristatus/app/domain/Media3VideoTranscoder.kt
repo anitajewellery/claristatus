@@ -28,14 +28,9 @@ import com.claristatus.app.data.model.CompressionPreset
 import com.claristatus.app.data.model.LandscapeFramingMode
 import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.TrimRange
-import com.claristatus.app.service.TranscodeState
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -48,9 +43,6 @@ import kotlin.coroutines.resume
  * Uses device hardware MediaCodec for fast, battery-efficient H.264 encoding with WhatsApp Status optimizations.
  */
 class Media3VideoTranscoder(private val context: Context) {
-
-    private val _transcodeState = MutableStateFlow<TranscodeState>(TranscodeState.Idle)
-    val transcodeState: StateFlow<TranscodeState> = _transcodeState.asStateFlow()
 
     private var activeTransformer: Transformer? = null
     private var progressPollingJob: Job? = null
@@ -223,181 +215,12 @@ class Media3VideoTranscoder(private val context: Context) {
     }
 
     /**
-     * Initiates video transcoding and trimming in the background.
-     */
-    fun startTranscode(
-        scope: CoroutineScope,
-        sourceUri: Uri,
-        outputFile: File,
-        trimRange: TrimRange,
-        preset: CompressionPreset,
-        sourceWidth: Int = 0,
-        sourceHeight: Int = 0,
-        framingMode: LandscapeFramingMode = LandscapeFramingMode.FIT,
-        rotationAngle: RotationAngle = RotationAngle.CLOCKWISE_90,
-        hasIntroAnimation: Boolean = false
-    ) {
-        cancelCurrentJob()
-
-        if (outputFile.exists()) {
-            outputFile.delete()
-        }
-        outputFile.parentFile?.mkdirs()
-
-        _transcodeState.value = TranscodeState.Processing(progressPercentage = 0)
-
-        var effSrcWidth = sourceWidth
-        var effSrcHeight = sourceHeight
-        if (effSrcWidth <= 0 || effSrcHeight <= 0) {
-            val retriever = android.media.MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, sourceUri)
-                val w = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-                val h = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                val r = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-                if (r == 90 || r == 270) {
-                    effSrcWidth = h
-                    effSrcHeight = w
-                } else {
-                    effSrcWidth = w
-                    effSrcHeight = h
-                }
-            } catch (e: Exception) {
-                Log.w("ClariStatus", "Fallback metadata extraction failed in startTranscode", e)
-            } finally {
-                try { retriever.release() } catch (_: Exception) {}
-            }
-        }
-
-        val (targetW, targetH) = if (effSrcWidth > 0 && effSrcHeight > 0) {
-            TargetConfigResolver.calculateTargetDimensions(
-                srcWidth = effSrcWidth,
-                srcHeight = effSrcHeight,
-                maxEdge = preset.maxEdge
-            )
-        } else {
-            Pair(preset.maxEdge, preset.maxEdge)
-        }
-
-        val composition = createComposition(
-            sourceUri = sourceUri,
-            trimRange = trimRange,
-            preset = preset,
-            effSrcWidth = effSrcWidth,
-            effSrcHeight = effSrcHeight,
-            targetW = targetW,
-            targetH = targetH,
-            framingMode = framingMode,
-            rotationAngle = rotationAngle,
-            hasIntroAnimation = hasIntroAnimation
-        )
-
-        // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence)
-        val encoderSettings = VideoEncoderSettings.Builder()
-            .setBitrate(preset.targetBitrateBps)
-            .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
-            .setEncodingProfileLevel(
-                MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-                MediaCodecInfo.CodecProfileLevel.AVCLevel41
-            )
-            .setiFrameIntervalSeconds(preset.iFrameIntervalSeconds)
-            .build()
-
-        val audioEncoderSettings = AudioEncoderSettings.Builder()
-            .setBitrate(128_000)
-            .build()
-
-        val encoderFactory = DefaultEncoderFactory.Builder(context)
-            .setRequestedVideoEncoderSettings(encoderSettings)
-            .setRequestedAudioEncoderSettings(audioEncoderSettings)
-            .setEnableFallback(true) // Graceful fallback if device hardware encoder lacks High Profile
-            .build()
-
-        // 4. Build Transformer instance
-        val transformer = Transformer.Builder(context)
-            .setMuxerFactory(DefaultMuxer.Factory())
-            .setEncoderFactory(encoderFactory)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setPortraitEncodingEnabled(true)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    stopProgressPolling()
-                    Mp4FastStart.process(outputFile)
-                    val outputSizeBytes = outputFile.length()
-                    _transcodeState.value = TranscodeState.Success(
-                        outputFile = outputFile,
-                        outputSizeBytes = outputSizeBytes,
-                        durationMs = trimRange.durationMs,
-                        preset = preset
-                    )
-                }
-
-                override fun onError(
-                    composition: Composition,
-                    exportResult: ExportResult,
-                    exportException: ExportException
-                ) {
-                    stopProgressPolling()
-                    _transcodeState.value = TranscodeState.Error(
-                        message = exportException.message ?: "Video transcoding failed",
-                        throwable = exportException
-                    )
-                }
-            })
-            .build()
-
-        activeTransformer = transformer
-
-        // 5. Start background progress ticker (every 250ms)
-        startProgressPolling(scope, transformer)
-
-        // 6. Launch export
-        try {
-            transformer.start(composition, outputFile.absolutePath)
-        } catch (e: Exception) {
-            stopProgressPolling()
-            _transcodeState.value = TranscodeState.Error(
-                message = e.message ?: "Failed to start transcoder",
-                throwable = e
-            )
-        }
-    }
-
-    /**
      * Cancels any ongoing transcoding job and cleans up temporary resources.
      */
     fun cancelCurrentJob() {
         stopProgressPolling()
         activeTransformer?.cancel()
         activeTransformer = null
-        if (_transcodeState.value is TranscodeState.Processing) {
-            _transcodeState.value = TranscodeState.Cancelled
-        }
-    }
-
-    /**
-     * Resets state to Idle.
-     */
-    fun reset() {
-        cancelCurrentJob()
-        _transcodeState.value = TranscodeState.Idle
-    }
-
-    private fun startProgressPolling(scope: CoroutineScope, transformer: Transformer) {
-        val progressHolder = ProgressHolder()
-        progressPollingJob = scope.launch(Dispatchers.Main) {
-            while (isActive) {
-                val state = transformer.getProgress(progressHolder)
-                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                    val progress = progressHolder.progress.coerceIn(0, 100)
-                    if (_transcodeState.value is TranscodeState.Processing) {
-                        _transcodeState.value = TranscodeState.Processing(progress)
-                    }
-                }
-                delay(250L)
-            }
-        }
     }
 
     private fun stopProgressPolling() {
