@@ -1,11 +1,11 @@
 # ClariStatus 🎬✨
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B-green.svg)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Language-Kotlin%20%7C%20Jetpack%20Compose-purple.svg)](https://kotlinlang.org)
 [![Companion](https://img.shields.io/badge/PC%20Companion-Electron%20%7C%20Baileys-brightgreen.svg)](https://github.com/WhiskeySockets/Baileys)
 
-**ClariStatus** is a 100% free, private, and open-source video compressor and WhatsApp Status optimizer for Android paired with an optional Desktop Companion. It bypasses WhatsApp's aggressive status degradation, delivering crisp **1080p Full HD (1152 × 1920 @ 3.2 Mbps)** and **720p HD (768 × 1280 @ 2.2 Mbps)** status videos with **zero ads, zero subscriptions, zero coin paywalls, and zero external cloud servers**.
+**ClariStatus** is a 100% free, private, and source-available video compressor and WhatsApp Status optimizer for Android paired with an optional Desktop Companion. It bypasses WhatsApp's aggressive status degradation, delivering crisp **1080p Full HD (1152 × 1920 @ 3.2 Mbps)** and **720p HD (768 × 1280 @ 2.2 Mbps)** status videos with **zero ads, zero subscriptions, zero coin paywalls, and zero external cloud servers**.
 
 ---
 
@@ -101,7 +101,7 @@ graph TD
 │   ├── package.json
 │   └── README.md                            # PC Companion quick-start guide
 │
-├── LICENSE                                  # GNU General Public License v3.0 (GPL-3.0)
+├── LICENSE                                  # Source-Available License (All Rights Reserved)
 └── README.md
 ```
 
@@ -179,16 +179,11 @@ If the Android app reports `failed to connect to /<PC-IP>:3000`:
 
 ## 📜 License
 
-This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+This project is **Source-Available (All Rights Reserved)** — see [`LICENSE`](LICENSE) for full terms.
 
 ```text
 ClariStatus - WhatsApp Status HD & Full HD Video Compressor
-Copyright (C) 2026
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+Copyright (C) 2026 Banishwor. All Rights Reserved.
 ```
 
-Under GPL-3.0, you are free to use, modify, and distribute this software, provided derivative works remain open-source under GPL-3.0.
+You may view and build this repository for **personal, non-commercial use only**. Redistributing binaries or publishing clones/forks to the Google Play Store or any other distribution platform without written permission is strictly prohibited.
