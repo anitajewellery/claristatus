@@ -45,7 +45,8 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        # gradlew is committed without the executable bit in this repo.
+        run: bash gradlew assembleDebug
 
       # The ubuntu-22.04 runner reaches the emulator step with only
       # ~6.8 GB free, but the AVD needs ~7.4 GB to create its userdata
