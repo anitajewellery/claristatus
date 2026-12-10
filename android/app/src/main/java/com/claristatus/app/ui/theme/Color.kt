@@ -17,6 +17,11 @@ val TextSecondary = Color(0xFF94A3B8)
 val TextTertiary = Color(0xFF64748B)
 
 val AccentGold = Color(0xFFFFD700) // Accent highlight
+// Warning amber (Material Amber 500) for the "PC not found" state in
+// CompanionSendDialog. Distinct from AccentGold. Referenced at
+// CompanionSendDialog.kt:208 but never defined on main — the app did
+// not compile without it (UI pack A1).
+val WarningYellow = Color(0xFFFFC107)
 val ErrorRed = Color(0xFFFF5252)
 val SuccessGreen = Color(0xFF00E676)
 val BadgeFhd = Color(0xFF00E5FF)
