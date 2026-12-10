@@ -15,15 +15,6 @@ name: Android Emulator UI Check
 
 on:
   workflow_dispatch:
-  # TEMPORARY first-run verification trigger: workflow_dispatch cannot
-  # fire until this file exists on the default branch, so the very
-  # first run is triggered by a push to the feature branch. Removed in
-  # the follow-up commit once the run is verified.
-  push:
-    branches: [jarvis/emulator-walk]
-    paths:
-      - ".github/workflows/android-emulator-ui-check.yml"
-      - "scripts/ui_walk.sh"
 
 jobs:
   emulator-ui-check:
