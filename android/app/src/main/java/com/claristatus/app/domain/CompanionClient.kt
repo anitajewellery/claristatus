@@ -2,9 +2,11 @@ package com.claristatus.app.domain
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -17,6 +19,7 @@ import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 data class CompanionStatus(
@@ -32,17 +35,38 @@ data class DiscoveredCompanion(
     val isWhatsAppConnected: Boolean
 )
 
+/**
+ * The companion accepted the video but had not confirmed WhatsApp delivery
+ * within the phone's polling window. This is not a terminal failure: the
+ * job may still deliver, so callers must keep the jobId and resume polling
+ * instead of POSTing the video again (a re-POST would duplicate the send).
+ */
+class CompanionSendStillUploadingException(message: String) : Exception(message)
+
 object CompanionClient {
 
     private const val PREFS_NAME = "claristatus_companion_prefs"
     private const val KEY_SERVER_IP = "companion_server_ip"
     private const val KEY_PHONE_NUMBER = "companion_phone_number"
     const val DEFAULT_IP = "192.168.1.5"
+    const val DEFAULT_PORT = 3000
+
+    // /send-status polling cadence and window, settled with the companion's
+    // reply-before-upload contract: poll about every 2 s for about 5 min.
+    private const val SEND_STATUS_POLL_INTERVAL_MS = 2_000L
+    private const val SEND_STATUS_POLL_WINDOW_MS = 5 * 60_000L
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    // Status polls are tiny GETs; a short read timeout keeps one hung poll
+    // from stretching the polling window far past its deadline.
+    private val pollClient = client.newBuilder()
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
         .build()
 
     private fun getPrefs(context: Context): SharedPreferences {
@@ -66,10 +90,14 @@ object CompanionClient {
         getPrefs(context).edit().putString(KEY_PHONE_NUMBER, cleanPhone).apply()
     }
 
-    suspend fun checkCompanionStatus(context: Context, serverIp: String = getServerIp(context)): Result<CompanionStatus> =
+    suspend fun checkCompanionStatus(
+        context: Context,
+        serverIp: String = getServerIp(context),
+        serverPort: Int = DEFAULT_PORT
+    ): Result<CompanionStatus> =
         withContext(Dispatchers.IO) {
             try {
-                val url = "http://${serverIp.trim()}:3000/status"
+                val url = "http://${serverIp.trim()}:$serverPort/status"
                 val request = Request.Builder().url(url).get().build()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
@@ -267,11 +295,29 @@ object CompanionClient {
         null
     }
 
+    /**
+     * POSTs the video to the companion and, on the companion's
+     * reply-before-upload contract, waits for the real delivery result.
+     *
+     * The companion answers `202 Accepted` with a `jobId` as soon as the
+     * video body is received — deliberately with no success flag, because
+     * the WhatsApp upload has not happened yet. A 202 is therefore never
+     * reported as success here: [onJobAccepted] fires with the jobId (so
+     * the caller can keep it for re-attach), then this polls
+     * `GET /send-status/:jobId` via [pollCompanionSendStatus] and only a
+     * terminal `delivered` becomes [Result.success].
+     *
+     * A non-202 2xx (an older companion that still replies synchronously)
+     * keeps the previous behaviour of surfacing its `message` as success.
+     * Non-2xx responses keep the existing error mapping.
+     */
     suspend fun sendVideoViaCompanion(
         context: Context,
         videoFile: File,
         serverIp: String = getServerIp(context),
-        phoneNumber: String = getPhoneNumber(context)
+        phoneNumber: String = getPhoneNumber(context),
+        serverPort: Int = DEFAULT_PORT,
+        onJobAccepted: (jobId: String) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val cleanPhone = phoneNumber.replace(Regex("\\D"), "")
@@ -279,7 +325,7 @@ object CompanionClient {
                 return@withContext Result.failure(Exception("Phone number with country code is required"))
             }
 
-            val url = "http://${serverIp.trim()}:3000/send-hd"
+            val url = "http://${serverIp.trim()}:$serverPort/send-hd"
             val requestBody = videoFile.asRequestBody("video/mp4".toMediaType())
 
             val request = Request.Builder()
@@ -288,7 +334,9 @@ object CompanionClient {
                 .post(requestBody)
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            // The response is closed before polling starts, so the poll
+            // loop never holds the POST connection open.
+            val acceptedJobId: String? = client.newCall(request).execute().use { response ->
                 val bodyStr = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     val errMsg = try {
@@ -299,15 +347,122 @@ object CompanionClient {
                     return@withContext Result.failure(Exception(errMsg))
                 }
 
-                val msg = try {
-                    JSONObject(bodyStr).optString("message", "Video sent to WhatsApp!")
-                } catch (_: Exception) {
-                    "Video sent to WhatsApp!"
+                if (response.code != 202) {
+                    val msg = try {
+                        JSONObject(bodyStr).optString("message", "Video sent to WhatsApp!")
+                    } catch (_: Exception) {
+                        "Video sent to WhatsApp!"
+                    }
+                    return@withContext Result.success(msg)
                 }
-                Result.success(msg)
+
+                // 202: accepted, not delivered. Never surface its message
+                // text as a success — only the jobId matters.
+                try {
+                    JSONObject(bodyStr).optString("jobId").takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                }
             }
+
+            if (acceptedJobId == null) {
+                // The PC has the video but gave us nothing to poll. Sending
+                // again could duplicate it, so say so plainly.
+                return@withContext Result.failure(
+                    Exception("PC accepted the video but returned no send job to track. Check WhatsApp before sending again.")
+                )
+            }
+
+            onJobAccepted(acceptedJobId)
+            pollCompanionSendStatus(serverIp, serverPort, acceptedJobId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Polls `GET /send-status/:jobId` about every 2 seconds for up to
+     * about 5 minutes until the companion reports a terminal state:
+     * `delivered` -> success with its `message`, `failed` -> failure with
+     * its `error`, and 404 (unknown job, e.g. the companion restarted and
+     * lost its in-memory jobs) -> failure immediately, per contract.
+     *
+     * If the window expires while still `uploading`, this fails with
+     * [CompanionSendStillUploadingException]. It never re-POSTs: there is
+     * no idempotency key, so a re-POST would send the video twice. The
+     * caller keeps the jobId and may call this again to resume polling
+     * the same job.
+     *
+     * Transient poll errors (a dropped connection, a non-404 HTTP error,
+     * an unrecognised status) do not end the wait; polling continues until
+     * the window expires, because the job itself may still deliver.
+     */
+    suspend fun pollCompanionSendStatus(
+        serverIp: String,
+        serverPort: Int = DEFAULT_PORT,
+        jobId: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val encodedJobId = URLEncoder.encode(jobId, "UTF-8")
+        val url = "http://${serverIp.trim()}:$serverPort/send-status/$encodedJobId"
+        val deadlineMs = System.currentTimeMillis() + SEND_STATUS_POLL_WINDOW_MS
+
+        while (System.currentTimeMillis() <= deadlineMs) {
+            try {
+                val request = Request.Builder().url(url).get().build()
+                pollClient.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (response.code == 404) {
+                        // Unknown job = failed, stop polling at once.
+                        val errMsg = try {
+                            JSONObject(bodyStr).optString("error", "Unknown send job")
+                        } catch (_: Exception) {
+                            "Unknown send job"
+                        }
+                        return@withContext Result.failure(
+                            Exception("$errMsg. Check WhatsApp before sending again.")
+                        )
+                    }
+                    if (response.isSuccessful) {
+                        val json = try {
+                            JSONObject(bodyStr)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        when (json?.optString("status")) {
+                            "delivered" -> return@withContext Result.success(
+                                json?.optString("message", "Video sent to WhatsApp!")
+                                    ?.ifBlank { "Video sent to WhatsApp!" }
+                                    ?: "Video sent to WhatsApp!"
+                            )
+                            "failed" -> return@withContext Result.failure(
+                                Exception(
+                                    json?.optString("error", "WhatsApp upload failed on PC")
+                                        ?.ifBlank { "WhatsApp upload failed on PC" }
+                                        ?: "WhatsApp upload failed on PC"
+                                )
+                            )
+                            // "uploading" (or anything unrecognised): keep waiting.
+                        }
+                    }
+                    // Non-404 HTTP errors are treated as transient.
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Transient network error: keep polling until the window ends.
+            }
+
+            val remainingMs = deadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0) break
+            delay(minOf(SEND_STATUS_POLL_INTERVAL_MS, remainingMs))
+        }
+
+        Result.failure(
+            CompanionSendStillUploadingException(
+                "Still uploading via PC — check WhatsApp before sending again."
+            )
+        )
     }
 }

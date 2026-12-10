@@ -17,6 +17,8 @@ import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
+import com.claristatus.app.domain.CompanionClient
+import com.claristatus.app.domain.CompanionSendStillUploadingException
 import com.claristatus.app.domain.ShareManager
 import com.claristatus.app.domain.TargetConfigResolver
 import com.claristatus.app.domain.ThumbnailExtractor
@@ -365,18 +367,151 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ShareManager.shareMultipleVideos(context, files, targetWhatsAppDirectly = true)
     }
 
+    /**
+     * One companion send whose outcome is not terminal yet. Kept in the
+     * ViewModel (not the dialog) so leaving and re-entering the send flow
+     * — rotation included, since the dialog's own state resets — can
+     * re-attach to the in-flight send, or resume polling its [jobId]
+     * after a still-uploading timeout, instead of POSTing the video a
+     * second time. A re-POST would duplicate the WhatsApp send: the
+     * companion has no idempotency key.
+     *
+     * All fields are guarded by [companionSendLock]: [jobId] is set from
+     * the client's IO thread when the companion accepts the video.
+     */
+    private class PendingCompanionSend(
+        val ip: String,
+        val port: Int
+    ) {
+        var jobId: String? = null
+        var running: Boolean = false
+        val acceptedCallbacks = mutableListOf<() -> Unit>()
+        val resultCallbacks = mutableListOf<(Result<String>) -> Unit>()
+    }
+
+    private val companionSendLock = Any()
+
+    // Keyed by file identity (path + size + mtime), so a later video that
+    // reuses the same output path is not mistaken for the pending send.
+    private val pendingCompanionSends = mutableMapOf<String, PendingCompanionSend>()
+
     fun sendViaCompanion(
         context: android.content.Context,
         file: File,
         ip: String,
         phone: String,
+        port: Int = CompanionClient.DEFAULT_PORT,
+        onAccepted: () -> Unit = {},
         onResult: (Result<String>) -> Unit
     ) {
+        val fileKey = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
+
+        var entryToStart: PendingCompanionSend? = null
+        var resumeJobId: String? = null
+        var alreadyAccepted = false
+        var rejectMessage: String? = null
+
+        synchronized(companionSendLock) {
+            val existing = pendingCompanionSends[fileKey]
+            when {
+                existing != null && existing.running -> {
+                    // Same part already sending/polling: attach to it.
+                    existing.resultCallbacks.add(onResult)
+                    if (existing.jobId != null) {
+                        alreadyAccepted = true
+                    } else {
+                        existing.acceptedCallbacks.add(onAccepted)
+                    }
+                }
+                pendingCompanionSends.values.any { it.running } -> {
+                    // One companion send at a time; never queue a second
+                    // POST behind a poll the user may have walked away from.
+                    rejectMessage = "Another video is still sending via PC. Wait for it to finish, then try again."
+                }
+                existing?.jobId != null -> {
+                    // Still-uploading timeout earlier: resume polling the
+                    // same job on the same endpoint. No re-POST.
+                    existing.running = true
+                    existing.resultCallbacks.add(onResult)
+                    entryToStart = existing
+                    resumeJobId = existing.jobId
+                    alreadyAccepted = true
+                }
+                existing != null -> {
+                    // A previous attempt ended without a jobId and without
+                    // a terminal result we recorded (e.g. it was cancelled
+                    // mid-POST): its outcome is unknown, so do not re-POST.
+                    rejectMessage = "The previous send's outcome is unknown. Check WhatsApp before sending this video again."
+                }
+                else -> {
+                    val entry = PendingCompanionSend(ip.trim(), port)
+                    entry.running = true
+                    entry.acceptedCallbacks.add(onAccepted)
+                    entry.resultCallbacks.add(onResult)
+                    pendingCompanionSends[fileKey] = entry
+                    entryToStart = entry
+                }
+            }
+        }
+
+        rejectMessage?.let { message ->
+            onResult(Result.failure(Exception(message)))
+            return
+        }
+        if (alreadyAccepted) onAccepted()
+
+        val entry = entryToStart ?: return
+        val jobIdToResume = resumeJobId
         viewModelScope.launch {
-            com.claristatus.app.domain.CompanionClient.setServerIp(context, ip)
-            com.claristatus.app.domain.CompanionClient.setPhoneNumber(context, phone)
-            val result = com.claristatus.app.domain.CompanionClient.sendVideoViaCompanion(context, file, ip, phone)
-            onResult(result)
+            val result = try {
+                if (jobIdToResume != null) {
+                    CompanionClient.pollCompanionSendStatus(entry.ip, entry.port, jobIdToResume)
+                } else {
+                    CompanionClient.setServerIp(context, entry.ip)
+                    CompanionClient.setPhoneNumber(context, phone)
+                    CompanionClient.sendVideoViaCompanion(
+                        context = context,
+                        videoFile = file,
+                        serverIp = entry.ip,
+                        phoneNumber = phone,
+                        serverPort = entry.port,
+                        onJobAccepted = { jobId ->
+                            val callbacks = synchronized(companionSendLock) {
+                                entry.jobId = jobId
+                                val pending = entry.acceptedCallbacks.toList()
+                                entry.acceptedCallbacks.clear()
+                                pending
+                            }
+                            if (callbacks.isNotEmpty()) {
+                                // Accepted fires on the client's IO thread;
+                                // dialog state updates belong on the main thread.
+                                viewModelScope.launch { callbacks.forEach { it() } }
+                            }
+                        }
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                synchronized(companionSendLock) { entry.running = false }
+                throw e
+            }
+
+            val callbacks = synchronized(companionSendLock) {
+                entry.running = false
+                // Terminal outcomes (delivered, failed, 404, pre-accept
+                // errors) clear the pending entry so a deliberate manual
+                // resend stays possible. A still-uploading timeout keeps
+                // it, jobId included, for resume-without-re-POST.
+                if (result.exceptionOrNull() !is CompanionSendStillUploadingException &&
+                    pendingCompanionSends[fileKey] === entry
+                ) {
+                    pendingCompanionSends.remove(fileKey)
+                }
+                val pending = entry.resultCallbacks.toList()
+                entry.resultCallbacks.clear()
+                entry.acceptedCallbacks.clear()
+                pending
+            }
+            callbacks.forEach { it(result) }
         }
     }
 

@@ -34,7 +34,7 @@ fun CompanionSendDialog(
     file: File,
     initialIp: String,
     initialPhone: String,
-    onSend: (ip: String, phone: String, onResult: (Result<String>) -> Unit) -> Unit,
+    onSend: (ip: String, phone: String, port: Int, onAccepted: () -> Unit, onResult: (Result<String>) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -63,7 +63,7 @@ fun CompanionSendDialog(
                 serverIp = found.ip
                 // Auto-fill phone if companion has one registered and field is blank
                 if (phoneNumber.isBlank()) {
-                    CompanionClient.checkCompanionStatus(context, found.ip).getOrNull()?.defaultPhone?.let {
+                    CompanionClient.checkCompanionStatus(context, found.ip, found.port).getOrNull()?.defaultPhone?.let {
                         if (it.isNotBlank()) phoneNumber = it
                     }
                 }
@@ -142,7 +142,7 @@ fun CompanionSendDialog(
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = "IP: ${discoveredPc?.ip}:3000",
+                                    text = "IP: ${discoveredPc?.ip}:${discoveredPc?.port}",
                                     color = TextSecondary,
                                     fontSize = 11.sp
                                 )
@@ -375,7 +375,23 @@ fun CompanionSendDialog(
                             isSending = true
                             isError = false
                             statusMessage = "Uploading 1080p video to PC..."
-                            onSend(serverIp, phoneNumber) { result ->
+                            // Use the discovered port only while the IP is
+                            // still the discovered PC; a hand-typed IP has
+                            // no known port, so it uses the default.
+                            val sendPort = discoveredPc
+                                ?.takeIf { it.ip == serverIp.trim() }
+                                ?.port ?: CompanionClient.DEFAULT_PORT
+                            onSend(
+                                serverIp,
+                                phoneNumber,
+                                sendPort,
+                                {
+                                    // 202 accepted is not delivered: keep the
+                                    // waiting state until polling resolves.
+                                    isError = false
+                                    statusMessage = "PC received the video. Waiting for WhatsApp delivery..."
+                                }
+                            ) { result ->
                                 isSending = false
                                 result.fold(
                                     onSuccess = { msg ->
