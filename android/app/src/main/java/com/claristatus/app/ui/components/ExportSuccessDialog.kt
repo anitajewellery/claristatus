@@ -29,7 +29,7 @@ fun ExportSuccessDialog(
     defaultServerIp: String,
     defaultPhoneNumber: String,
     onShare: () -> Unit,
-    onSendViaCompanion: (ip: String, phone: String, onResult: (Result<String>) -> Unit) -> Unit,
+    onSendViaCompanion: (ip: String, phone: String, port: Int, onAccepted: () -> Unit, onResult: (Result<String>) -> Unit) -> Unit,
     onDone: () -> Unit
 ) {
     val originalSizeMb = originalSizeBytes / (1024.0f * 1024.0f)

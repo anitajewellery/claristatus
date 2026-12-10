@@ -368,8 +368,8 @@ class MainActivity : ComponentActivity() {
                                     defaultServerIp = savedIp,
                                     defaultPhoneNumber = savedPhone,
                                     onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onSendSingleViaCompanion = { file, ip, phone, onResult ->
-                                        viewModel.sendViaCompanion(context, file, ip, phone, onResult)
+                                    onSendSingleViaCompanion = { file, ip, phone, port, onAccepted, onResult ->
+                                        viewModel.sendViaCompanion(context, file, ip, phone, port, onAccepted, onResult)
                                     },
                                     onDone = { viewModel.reset() }
                                 )
@@ -383,8 +383,8 @@ class MainActivity : ComponentActivity() {
                                     defaultServerIp = savedIp,
                                     defaultPhoneNumber = savedPhone,
                                     onShare = { viewModel.shareSinglePart(context, state.outputFile) },
-                                    onSendViaCompanion = { ip, phone, onResult ->
-                                        viewModel.sendViaCompanion(context, state.outputFile, ip, phone, onResult)
+                                    onSendViaCompanion = { ip, phone, port, onAccepted, onResult ->
+                                        viewModel.sendViaCompanion(context, state.outputFile, ip, phone, port, onAccepted, onResult)
                                     },
                                     onDone = { viewModel.reset() }
                                 )

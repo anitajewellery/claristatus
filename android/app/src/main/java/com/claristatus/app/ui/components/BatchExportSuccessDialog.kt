@@ -33,7 +33,7 @@ fun BatchExportSuccessDialog(
     defaultServerIp: String,
     defaultPhoneNumber: String,
     onShareSinglePart: (File) -> Unit,
-    onSendSingleViaCompanion: (File, String, String, (Result<String>) -> Unit) -> Unit,
+    onSendSingleViaCompanion: (File, String, String, Int, () -> Unit, (Result<String>) -> Unit) -> Unit,
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
@@ -49,8 +49,8 @@ fun BatchExportSuccessDialog(
             file = companionTargetFile!!,
             initialIp = defaultServerIp,
             initialPhone = defaultPhoneNumber,
-            onSend = { ip, phone, onResult ->
-                onSendSingleViaCompanion(companionTargetFile!!, ip, phone, onResult)
+            onSend = { ip, phone, port, onAccepted, onResult ->
+                onSendSingleViaCompanion(companionTargetFile!!, ip, phone, port, onAccepted, onResult)
             },
             onDismiss = { companionTargetFile = null }
         )
