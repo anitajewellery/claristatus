@@ -21,10 +21,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claristatus.app.data.model.LandscapeFramingMode
+import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.ui.theme.*
@@ -35,9 +38,16 @@ fun PureStatusEditorCard(
     selectedPartIndex: Int,
     qualityOption: String,
     splitDurationMs: Long,
+    isLandscape: Boolean = false,
+    framingMode: LandscapeFramingMode = LandscapeFramingMode.FIT,
+    rotationAngle: RotationAngle = RotationAngle.CLOCKWISE_90,
+    addRotationIntro: Boolean = false,
     onSelectPart: (SplitSegment) -> Unit,
     onQualitySelected: (String) -> Unit,
     onSplitDurationSelected: (Long) -> Unit,
+    onFramingModeSelected: (LandscapeFramingMode) -> Unit = {},
+    onToggleRotationAngle: () -> Unit = {},
+    onToggleRotationIntro: (Boolean) -> Unit = {},
     onToggleTrimEditor: () -> Unit,
     onCompress: () -> Unit,
     modifier: Modifier = Modifier
@@ -226,7 +236,177 @@ fun PureStatusEditorCard(
                     }
                 }
 
-                // C. Two Segmented Toggles Side-by-Side: Quality & Split Time
+                val emeraldGreen = Color(0xFF10B981)
+
+                // C. Landscape Framing & Rotation Controls (Only visible for Landscape videos)
+                if (isLandscape) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ScreenRotation,
+                                        contentDescription = null,
+                                        tint = emeraldGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Landscape Framing",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E293B),
+                                        fontSize = 13.sp
+                                    )
+                                }
+
+                                // If Rotate is selected, show the Flip Angle button
+                                if (framingMode == LandscapeFramingMode.ROTATE) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onToggleRotationAngle() },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = emeraldGreen.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, emeraldGreen.copy(alpha = 0.3f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.RotateRight,
+                                                contentDescription = null,
+                                                tint = emeraldGreen,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = rotationAngle.label,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = emeraldGreen
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3 Framing Tabs: Fit, Crop, Rotate
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(3.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    LandscapeFramingMode.values().forEach { mode ->
+                                        val isSelected = framingMode == mode
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onFramingModeSelected(mode) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSelected) Color(0xFF0F172A) else Color.Transparent
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(vertical = 6.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = mode.label,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSelected) Color.White else Color(0xFF64748B)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // If Rotate is selected: Show Toggle for "Rotate Phone" intro animation (5s)
+                            if (framingMode == LandscapeFramingMode.ROTATE) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, if (addRotationIntro) emeraldGreen.copy(alpha = 0.5f) else Color(0xFFE2E8F0)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onToggleRotationIntro(!addRotationIntro) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Add \"Rotate Phone\" Intro",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0F172A)
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(4.dp),
+                                                    color = emeraldGreen
+                                                ) {
+                                                    Text(
+                                                        text = "5s",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "Part 1 = 5s intro + 25s video (30s status)",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        }
+
+                                        Switch(
+                                            checked = addRotationIntro,
+                                            onCheckedChange = { onToggleRotationIntro(it) },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = emeraldGreen
+                                            ),
+                                            modifier = Modifier.scale(0.8f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // D. Two Segmented Toggles Side-by-Side: Quality & Split Time
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -442,7 +622,7 @@ fun PureStatusEditorCard(
                                 color = ObsidianBackground
                             )
                             Text(
-                                text = "1152×1920 • Rec.709 • 4.1 Mbps",
+                                text = if (qualityOption == "1080p") "1152×1920 • Rec.709 • 3.2 Mbps" else "768×1280 • Rec.709 • 2.2 Mbps",
                                 fontSize = 11.sp,
                                 color = ObsidianBackground.copy(alpha = 0.8f),
                                 fontWeight = FontWeight.Medium

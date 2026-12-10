@@ -17,9 +17,12 @@ npm-debug.log*
 
 # Test and media files
 *.mp4
+!android/app/src/main/res/raw/*.mp4
 *.apk
 *.xapk
 release/
+Test/
+ClariStatus/
 
 # OS generated files
 .DS_Store

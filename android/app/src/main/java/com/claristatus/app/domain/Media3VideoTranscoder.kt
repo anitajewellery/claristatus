@@ -7,9 +7,11 @@ import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -19,7 +21,12 @@ import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.DefaultMuxer
 import androidx.media3.transformer.VideoEncoderSettings
+import androidx.media3.common.Effect
+import androidx.media3.effect.ScaleAndRotateTransformation
+import com.claristatus.app.R
 import com.claristatus.app.data.model.CompressionPreset
+import com.claristatus.app.data.model.LandscapeFramingMode
+import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.service.TranscodeState
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +66,9 @@ class Media3VideoTranscoder(private val context: Context) {
         preset: CompressionPreset,
         sourceWidth: Int = 0,
         sourceHeight: Int = 0,
+        framingMode: LandscapeFramingMode = LandscapeFramingMode.FIT,
+        rotationAngle: RotationAngle = RotationAngle.CLOCKWISE_90,
+        hasIntroAnimation: Boolean = false,
         onProgress: (Int) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.Main) {
         cancelCurrentJob()
@@ -69,21 +79,6 @@ class Media3VideoTranscoder(private val context: Context) {
         outputFile.parentFile?.mkdirs()
 
         suspendCancellableCoroutine { continuation ->
-            // 1. Configure sub-second trimming
-            val clippingBuilder = MediaItem.ClippingConfiguration.Builder()
-            if (trimRange.startMs > 0) {
-                clippingBuilder.setStartPositionMs(trimRange.startMs)
-            }
-            if (trimRange.endMs > trimRange.startMs) {
-                clippingBuilder.setEndPositionMs(trimRange.endMs)
-            }
-
-            val mediaItem = MediaItem.Builder()
-                .setUri(sourceUri)
-                .setClippingConfiguration(clippingBuilder.build())
-                .build()
-
-            // 2. Configure aspect-ratio preserving scaling
             var effSrcWidth = sourceWidth
             var effSrcHeight = sourceHeight
             if (effSrcWidth <= 0 || effSrcHeight <= 0) {
@@ -117,21 +112,20 @@ class Media3VideoTranscoder(private val context: Context) {
                 Pair(preset.maxEdge, preset.maxEdge)
             }
 
-            Log.i("ClariStatus", "Configuring transcode: source=(${effSrcWidth}x${effSrcHeight}), target=(${targetW}x${targetH}), maxEdge=${preset.maxEdge}, bitrate=${preset.targetBitrateBps}")
+            Log.i("ClariStatus", "Configuring transcode: source=(${effSrcWidth}x${effSrcHeight}), target=(${targetW}x${targetH}), framing=$framingMode, angle=$rotationAngle, intro=$hasIntroAnimation, bitrate=${preset.targetBitrateBps}")
 
-            val scaleEffect = Presentation.createForWidthAndHeight(
-                targetW,
-                targetH,
-                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+            val composition = createComposition(
+                sourceUri = sourceUri,
+                trimRange = trimRange,
+                preset = preset,
+                effSrcWidth = effSrcWidth,
+                effSrcHeight = effSrcHeight,
+                targetW = targetW,
+                targetH = targetH,
+                framingMode = framingMode,
+                rotationAngle = rotationAngle,
+                hasIntroAnimation = hasIntroAnimation
             )
-
-            val audioProcessor = SonicAudioProcessor().apply {
-                setOutputSampleRateHz(44100)
-            }
-
-            val editedMediaItem = EditedMediaItem.Builder(mediaItem)
-                .setEffects(Effects(listOf(audioProcessor), listOf(scaleEffect)))
-                .build()
 
             // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence)
             val encoderSettings = VideoEncoderSettings.Builder()
@@ -216,7 +210,7 @@ class Media3VideoTranscoder(private val context: Context) {
             // 6. Launch export on main looper thread
             try {
                 Log.i("ClariStatus", "Starting Transformer export to: ${outputFile.absolutePath}")
-                transformer.start(editedMediaItem, outputFile.absolutePath)
+                transformer.start(composition, outputFile.absolutePath)
             } catch (e: Exception) {
                 Log.e("ClariStatus", "Failed to start Transformer export", e)
                 stopProgressPolling()
@@ -238,7 +232,10 @@ class Media3VideoTranscoder(private val context: Context) {
         trimRange: TrimRange,
         preset: CompressionPreset,
         sourceWidth: Int = 0,
-        sourceHeight: Int = 0
+        sourceHeight: Int = 0,
+        framingMode: LandscapeFramingMode = LandscapeFramingMode.FIT,
+        rotationAngle: RotationAngle = RotationAngle.CLOCKWISE_90,
+        hasIntroAnimation: Boolean = false
     ) {
         cancelCurrentJob()
 
@@ -249,21 +246,6 @@ class Media3VideoTranscoder(private val context: Context) {
 
         _transcodeState.value = TranscodeState.Processing(progressPercentage = 0)
 
-        // 1. Configure sub-second trimming
-        val clippingBuilder = MediaItem.ClippingConfiguration.Builder()
-        if (trimRange.startMs > 0) {
-            clippingBuilder.setStartPositionMs(trimRange.startMs)
-        }
-        if (trimRange.endMs > trimRange.startMs) {
-            clippingBuilder.setEndPositionMs(trimRange.endMs)
-        }
-
-        val mediaItem = MediaItem.Builder()
-            .setUri(sourceUri)
-            .setClippingConfiguration(clippingBuilder.build())
-            .build()
-
-        // 2. Configure aspect-ratio preserving scaling (never stretches, never letterboxes)
         var effSrcWidth = sourceWidth
         var effSrcHeight = sourceHeight
         if (effSrcWidth <= 0 || effSrcHeight <= 0) {
@@ -297,19 +279,18 @@ class Media3VideoTranscoder(private val context: Context) {
             Pair(preset.maxEdge, preset.maxEdge)
         }
 
-        val scaleEffect = Presentation.createForWidthAndHeight(
-            targetW,
-            targetH,
-            Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+        val composition = createComposition(
+            sourceUri = sourceUri,
+            trimRange = trimRange,
+            preset = preset,
+            effSrcWidth = effSrcWidth,
+            effSrcHeight = effSrcHeight,
+            targetW = targetW,
+            targetH = targetH,
+            framingMode = framingMode,
+            rotationAngle = rotationAngle,
+            hasIntroAnimation = hasIntroAnimation
         )
-
-        val audioProcessor = SonicAudioProcessor().apply {
-            setOutputSampleRateHz(44100)
-        }
-
-        val editedMediaItem = EditedMediaItem.Builder(mediaItem)
-            .setEffects(Effects(listOf(audioProcessor), listOf(scaleEffect)))
-            .build()
 
         // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence)
         val encoderSettings = VideoEncoderSettings.Builder()
@@ -373,7 +354,7 @@ class Media3VideoTranscoder(private val context: Context) {
 
         // 6. Launch export
         try {
-            transformer.start(editedMediaItem, outputFile.absolutePath)
+            transformer.start(composition, outputFile.absolutePath)
         } catch (e: Exception) {
             stopProgressPolling()
             _transcodeState.value = TranscodeState.Error(
@@ -422,5 +403,107 @@ class Media3VideoTranscoder(private val context: Context) {
     private fun stopProgressPolling() {
         progressPollingJob?.cancel()
         progressPollingJob = null
+    }
+
+    /**
+     * Builds an AndroidX Media3 Composition for a segment, handling rotation, aspect ratio framing,
+     * HDR tone-mapping, and optional "Rotate Phone" intro concatenation.
+     */
+    private fun createComposition(
+        sourceUri: Uri,
+        trimRange: TrimRange,
+        preset: CompressionPreset,
+        effSrcWidth: Int,
+        effSrcHeight: Int,
+        targetW: Int,
+        targetH: Int,
+        framingMode: LandscapeFramingMode,
+        rotationAngle: RotationAngle,
+        hasIntroAnimation: Boolean
+    ): Composition {
+        val clippingBuilder = MediaItem.ClippingConfiguration.Builder()
+        if (trimRange.startMs > 0) {
+            clippingBuilder.setStartPositionMs(trimRange.startMs)
+        }
+        if (trimRange.endMs > trimRange.startMs) {
+            clippingBuilder.setEndPositionMs(trimRange.endMs)
+        }
+
+        val userMediaItem = MediaItem.Builder()
+            .setUri(sourceUri)
+            .setClippingConfiguration(clippingBuilder.build())
+            .build()
+
+        val isLandscape = (effSrcWidth > effSrcHeight)
+        val userVideoEffects = mutableListOf<Effect>()
+
+        val layoutMode = when {
+            isLandscape && framingMode == LandscapeFramingMode.ROTATE -> {
+                userVideoEffects.add(
+                    ScaleAndRotateTransformation.Builder()
+                        .setRotationDegrees(rotationAngle.degrees)
+                        .build()
+                )
+                // Rotated landscape fills the vertical status canvas
+                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+            }
+            isLandscape && framingMode == LandscapeFramingMode.CROP -> {
+                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+            }
+            isLandscape && framingMode == LandscapeFramingMode.FIT -> {
+                Presentation.LAYOUT_SCALE_TO_FIT
+            }
+            else -> {
+                val srcAspectRatio = if (effSrcHeight > 0) effSrcWidth.toFloat() / effSrcHeight.toFloat() else 1.0f
+                if (srcAspectRatio > 0.62f) Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+            }
+        }
+
+        val scaleEffect = Presentation.createForWidthAndHeight(
+            targetW,
+            targetH,
+            layoutMode
+        )
+        userVideoEffects.add(scaleEffect)
+
+        val frameDropEffect = FrameDropEffect.createDefaultFrameDropEffect(preset.frameRate)
+        userVideoEffects.add(frameDropEffect)
+
+        val audioProcessor = SonicAudioProcessor().apply {
+            setOutputSampleRateHz(44100)
+        }
+
+        val userEditedItem = EditedMediaItem.Builder(userMediaItem)
+            .setEffects(Effects(listOf(audioProcessor), userVideoEffects))
+            .build()
+
+        val sequenceItems = mutableListOf<EditedMediaItem>()
+        if (hasIntroAnimation) {
+            try {
+                val introUri = Uri.parse("android.resource://${context.packageName}/${R.raw.rotation_animation}")
+                val introMediaItem = MediaItem.Builder()
+                    .setUri(introUri)
+                    .build()
+                val introScaleEffect = Presentation.createForWidthAndHeight(
+                    targetW,
+                    targetH,
+                    Presentation.LAYOUT_SCALE_TO_FIT
+                )
+                val introAudioProcessor = SonicAudioProcessor().apply {
+                    setOutputSampleRateHz(44100)
+                }
+                val introEditedItem = EditedMediaItem.Builder(introMediaItem)
+                    .setEffects(Effects(listOf(introAudioProcessor), listOf(introScaleEffect, frameDropEffect)))
+                    .build()
+                sequenceItems.add(introEditedItem)
+            } catch (e: Exception) {
+                Log.e("ClariStatus", "Failed to load rotation animation template", e)
+            }
+        }
+        sequenceItems.add(userEditedItem)
+
+        return Composition.Builder(listOf(EditedMediaItemSequence(sequenceItems)))
+            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            .build()
     }
 }

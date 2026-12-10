@@ -41,10 +41,15 @@ data class SplitSegment(
     val partIndex: Int,
     val totalParts: Int,
     val trimRange: TrimRange,
+    val hasIntroAnimation: Boolean = false,
     var outputFile: File? = null,
     var isCompleted: Boolean = false,
     val thumbnail: android.graphics.Bitmap? = null
 ) {
     val displayLabel: String
-        get() = "Part $partIndex of $totalParts (${"%.1f".format(trimRange.durationSeconds)}s)"
+        get() = if (hasIntroAnimation) {
+            "Part $partIndex of $totalParts (Intro + ${"%.1f".format(trimRange.durationSeconds)}s)"
+        } else {
+            "Part $partIndex of $totalParts (${"%.1f".format(trimRange.durationSeconds)}s)"
+        }
 }

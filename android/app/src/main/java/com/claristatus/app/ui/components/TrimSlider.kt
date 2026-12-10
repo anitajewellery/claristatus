@@ -18,10 +18,14 @@ fun TrimSlider(
     totalDurationMs: Long,
     trimRange: TrimRange,
     onTrimChange: (TrimRange) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onScrubPosition: ((Long) -> Unit)? = null,
+    onScrubFinished: (() -> Unit)? = null
 ) {
     val durationFloat = totalDurationMs.toFloat().coerceAtLeast(1.0f)
-    val sliderValue = (trimRange.startMs.toFloat() / durationFloat)..(trimRange.endMs.toFloat() / durationFloat)
+    val startVal = (trimRange.startMs.toFloat() / durationFloat).coerceIn(0f, 1f)
+    val endVal = (trimRange.endMs.toFloat() / durationFloat).coerceIn(startVal, 1f)
+    val sliderValue = startVal..endVal
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -68,8 +72,18 @@ fun TrimSlider(
                     val newEndMs = (range.endInclusive * durationFloat).toLong()
                     // Minimum 1 second clip duration
                     if (newEndMs - newStartMs >= 1000L) {
+                        val changedStart = newStartMs != trimRange.startMs
+                        val changedEnd = newEndMs != trimRange.endMs
                         onTrimChange(TrimRange(startMs = newStartMs, endMs = newEndMs))
+                        if (changedStart) {
+                            onScrubPosition?.invoke(newStartMs)
+                        } else if (changedEnd) {
+                            onScrubPosition?.invoke(newEndMs)
+                        }
                     }
+                },
+                onValueChangeFinished = {
+                    onScrubFinished?.invoke()
                 },
                 colors = SliderDefaults.colors(
                     thumbColor = EmeraldPrimary,

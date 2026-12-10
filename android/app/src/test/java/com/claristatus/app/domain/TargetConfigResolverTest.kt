@@ -12,8 +12,8 @@ class TargetConfigResolverTest {
     fun `when duration is exactly 30 seconds, resolves 1080p FHD preset`() {
         val preset = TargetConfigResolver.resolvePreset(durationMs = 30_000L)
         assertEquals(1920, preset.maxEdge)
-        assertEquals(3_900_000, preset.targetBitrateBps)
-        assertEquals(4_200_000, preset.maxBitrateBps)
+        assertEquals(TargetConfigResolver.FHD_TARGET_BITRATE, preset.targetBitrateBps)
+        assertEquals(TargetConfigResolver.FHD_MAX_BITRATE, preset.maxBitrateBps)
         assertEquals("1080p FHD", preset.badgeLabel)
     }
 
@@ -21,14 +21,14 @@ class TargetConfigResolverTest {
     fun `when duration is 29 seconds, resolves 1080p FHD preset`() {
         val preset = TargetConfigResolver.resolvePreset(durationMs = 29_000L)
         assertEquals(1920, preset.maxEdge)
-        assertEquals(3_900_000, preset.targetBitrateBps)
+        assertEquals(TargetConfigResolver.FHD_TARGET_BITRATE, preset.targetBitrateBps)
     }
 
     @Test
     fun `when duration exceeds 30 seconds by 1 ms, resolves 720p HD preset`() {
         val preset = TargetConfigResolver.resolvePreset(durationMs = 30_001L)
         assertEquals(1280, preset.maxEdge)
-        assertEquals(2_400_000, preset.targetBitrateBps)
+        assertEquals(TargetConfigResolver.HD_TARGET_BITRATE, preset.targetBitrateBps)
         assertEquals("720p HD", preset.badgeLabel)
     }
 
@@ -36,8 +36,8 @@ class TargetConfigResolverTest {
     fun `when duration is 60 seconds, resolves 720p HD preset`() {
         val preset = TargetConfigResolver.resolvePreset(durationMs = 60_000L)
         assertEquals(1280, preset.maxEdge)
-        assertEquals(2_400_000, preset.targetBitrateBps)
-        assertEquals(2_800_000, preset.maxBitrateBps)
+        assertEquals(TargetConfigResolver.HD_TARGET_BITRATE, preset.targetBitrateBps)
+        assertEquals(TargetConfigResolver.HD_MAX_BITRATE, preset.maxBitrateBps)
     }
 
     @Test
@@ -75,15 +75,29 @@ class TargetConfigResolverTest {
     }
 
     @Test
-    fun `calculateTargetDimensions correctly formats landscape to HD 1280x768`() {
-        // 4K landscape: 3840x2160 -> max edge 1280
+    fun `calculateTargetDimensions correctly formats landscape to standard HD 768x1280 canvas`() {
+        // 4K landscape: 3840x2160 -> max edge 1280 -> HD status canvas (768x1280)
         val (w, h) = TargetConfigResolver.calculateTargetDimensions(
             srcWidth = 3840,
             srcHeight = 2160,
             maxEdge = 1280
         )
-        assertEquals(1280, w)
-        assertEquals(768, h)
+        assertEquals(768, w)
+        assertEquals(1280, h)
+        assertTrue(w % 2 == 0)
+        assertTrue(h % 2 == 0)
+    }
+
+    @Test
+    fun `calculateTargetDimensions correctly formats landscape to standard FHD 1152x1920 canvas`() {
+        // 4K landscape: 3840x2160 -> max edge 1920 -> FHD status canvas (1152x1920)
+        val (w, h) = TargetConfigResolver.calculateTargetDimensions(
+            srcWidth = 3840,
+            srcHeight = 2160,
+            maxEdge = 1920
+        )
+        assertEquals(1152, w)
+        assertEquals(1920, h)
         assertTrue(w % 2 == 0)
         assertTrue(h % 2 == 0)
     }

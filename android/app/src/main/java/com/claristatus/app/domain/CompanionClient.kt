@@ -3,6 +3,8 @@ package com.claristatus.app.domain
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,7 +14,9 @@ import org.json.JSONObject
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.util.concurrent.TimeUnit
 
 data class CompanionStatus(
@@ -74,7 +78,12 @@ object CompanionClient {
                     val jsonStr = response.body?.string().orEmpty()
                     val json = JSONObject(jsonStr)
                     val isConnected = json.optBoolean("isWhatsAppConnected", false)
-                    val defaultPhone = if (json.has("defaultPhone") && !json.isNull("defaultPhone")) json.getString("defaultPhone") else null
+                    val defaultPhone = if (json.has("defaultPhone") && !json.isNull("defaultPhone")) {
+                        json.getString("defaultPhone")
+                    } else if (json.has("linkedPhone") && !json.isNull("linkedPhone")) {
+                        json.getString("linkedPhone")
+                    } else null
+
                     Result.success(CompanionStatus(isOnline = true, isWhatsAppConnected = isConnected, defaultPhone = defaultPhone))
                 }
             } catch (e: Exception) {
@@ -82,17 +91,78 @@ object CompanionClient {
             }
         }
 
-    suspend fun discoverCompanionOnLan(timeoutMs: Int = 1800): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+    /**
+     * Finds active IPv4 subnet prefixes on all network interfaces (e.g. 192.168.1, 192.168.43).
+     */
+    fun getLocalSubnetPrefixes(): List<String> {
+        val prefixes = linkedSetOf<String>()
+        try {
+            val interfaces = NetworkInterface.getNetworkInterfaces()
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                val netIf = interfaces.nextElement()
+                if (netIf.isLoopback || !netIf.isUp) continue
+                val addrs = netIf.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                        val host = addr.hostAddress ?: continue
+                        val parts = host.split(".")
+                        if (parts.size == 4) {
+                            prefixes.add("${parts[0]}.${parts[1]}.${parts[2]}")
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        // Android Mobile Hotspot default gateway is 192.168.43.1.
+        // On some Android builds, the hotspot AP interface is hidden from standard enumeration,
+        // so we always include the standard 192.168.43 subnet prefix.
+        prefixes.add("192.168.43")
+        return prefixes.toList()
+    }
+
+    /**
+     * Fast UDP broadcast discovery across all active network interfaces and standard subnets.
+     */
+    suspend fun discoverCompanionOnLan(timeoutMs: Int = 1200): DiscoveredCompanion? = withContext(Dispatchers.IO) {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket().apply {
                 broadcast = true
                 soTimeout = timeoutMs
             }
+
             val query = "claristatus-discover".toByteArray()
-            val broadcastAddr = InetAddress.getByName("255.255.255.255")
-            val packet = DatagramPacket(query, query.size, broadcastAddr, 3001)
-            socket.send(packet)
+            val broadcastTargets = mutableSetOf<InetAddress>()
+
+            try {
+                broadcastTargets.add(InetAddress.getByName("255.255.255.255"))
+            } catch (_: Exception) {}
+
+            try {
+                broadcastTargets.add(InetAddress.getByName("192.168.43.255"))
+            } catch (_: Exception) {}
+
+            try {
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                while (interfaces != null && interfaces.hasMoreElements()) {
+                    val netIf = interfaces.nextElement()
+                    if (netIf.isLoopback || !netIf.isUp) continue
+                    for (ifaceAddr in netIf.interfaceAddresses) {
+                        val bcast = ifaceAddr.broadcast
+                        if (bcast != null) {
+                            broadcastTargets.add(bcast)
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            for (target in broadcastTargets) {
+                try {
+                    val packet = DatagramPacket(query, query.size, target, 3001)
+                    socket.send(packet)
+                } catch (_: Exception) {}
+            }
 
             val buffer = ByteArray(1024)
             val receivePacket = DatagramPacket(buffer, buffer.size)
@@ -100,7 +170,8 @@ object CompanionClient {
 
             val responseStr = String(receivePacket.data, 0, receivePacket.length)
             val json = JSONObject(responseStr)
-            if (json.optString("service") == "claristatus-companion") {
+            val service = json.optString("service")
+            if (service.contains("claristatus", ignoreCase = true)) {
                 DiscoveredCompanion(
                     ip = receivePacket.address.hostAddress ?: "",
                     name = json.optString("name", "PC Companion"),
@@ -113,6 +184,87 @@ object CompanionClient {
         } finally {
             socket?.close()
         }
+    }
+
+    /**
+     * Parallel HTTP subnet probe (sweeps port 3000 on active subnets).
+     * Especially effective on Mobile Hotspot and routers with AP isolation where UDP broadcast is blocked.
+     */
+    suspend fun scanSubnetForCompanion(port: Int = 3000): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+        val prefixes = getLocalSubnetPrefixes()
+        val fastClient = OkHttpClient.Builder()
+            .connectTimeout(350, TimeUnit.MILLISECONDS)
+            .readTimeout(800, TimeUnit.MILLISECONDS)
+            .build()
+
+        val candidateIps = mutableListOf<String>()
+
+        // Prioritize Hotspot subnet (192.168.43.x) first, then Wi-Fi subnets
+        val sortedPrefixes = prefixes.sortedByDescending { it == "192.168.43" }
+
+        for (prefix in sortedPrefixes) {
+            // First wave: common device assignments (2..35)
+            for (i in 2..35) candidateIps.add("$prefix.$i")
+            // Second wave: intermediate assignments (36..100)
+            for (i in 36..100) candidateIps.add("$prefix.$i")
+            // Third wave: higher range (101..254)
+            for (i in 101..254) candidateIps.add("$prefix.$i")
+        }
+
+        // Probe in parallel batches of 35 to minimize socket exhaustion while completing in < 1 second
+        val batchSize = 35
+        for (chunk in candidateIps.chunked(batchSize)) {
+            val deferred = chunk.map { ip ->
+                async {
+                    probeCompanionAtIp(fastClient, ip, port)
+                }
+            }
+            val results = deferred.awaitAll()
+            val found = results.firstOrNull { it != null }
+            if (found != null) {
+                return@withContext found
+            }
+        }
+        null
+    }
+
+    private fun probeCompanionAtIp(fastClient: OkHttpClient, ip: String, port: Int): DiscoveredCompanion? {
+        return try {
+            val request = Request.Builder()
+                .url("http://$ip:$port/status")
+                .get()
+                .build()
+            fastClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    val json = JSONObject(body)
+                    val service = json.optString("service")
+                    if (service.contains("claristatus", ignoreCase = true)) {
+                        DiscoveredCompanion(
+                            ip = ip,
+                            name = json.optString("name", "PC Companion"),
+                            port = port,
+                            isWhatsAppConnected = json.optBoolean("isWhatsAppConnected", false)
+                        )
+                    } else null
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Unified auto-finder: tries UDP broadcast first; falls back to parallel HTTP subnet probe.
+     */
+    suspend fun autoFindCompanion(): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+        val udpResult = discoverCompanionOnLan(timeoutMs = 1200)
+        if (udpResult != null) return@withContext udpResult
+
+        val scanResult = scanSubnetForCompanion(port = 3000)
+        if (scanResult != null) return@withContext scanResult
+
+        null
     }
 
     suspend fun sendVideoViaCompanion(

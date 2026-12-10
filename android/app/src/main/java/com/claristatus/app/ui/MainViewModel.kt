@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.claristatus.app.data.model.CompressionPreset
+import com.claristatus.app.data.model.LandscapeFramingMode
+import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
@@ -17,9 +19,11 @@ import com.claristatus.app.domain.VideoMetadataExtractor
 import com.claristatus.app.domain.VideoSplitter
 import com.claristatus.app.service.TranscodeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -29,13 +33,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val metadataExtractor = VideoMetadataExtractor(application)
     private val transcoder = Media3VideoTranscoder(application)
 
-
-
     private val _selectedUri = MutableStateFlow<Uri?>(null)
     val selectedUri: StateFlow<Uri?> = _selectedUri.asStateFlow()
 
     private val _metadata = MutableStateFlow<VideoMetadata?>(null)
     val metadata: StateFlow<VideoMetadata?> = _metadata.asStateFlow()
+
+    // Landscape framing mode (Fit, Crop, Rotate)
+    private val _framingMode = MutableStateFlow(LandscapeFramingMode.FIT)
+    val framingMode: StateFlow<LandscapeFramingMode> = _framingMode.asStateFlow()
+
+    // Rotation angle for Rotate mode (90° Clockwise vs 270° Counter-Clockwise)
+    private val _rotationAngle = MutableStateFlow(RotationAngle.CLOCKWISE_90)
+    val rotationAngle: StateFlow<RotationAngle> = _rotationAngle.asStateFlow()
+
+    // Toggle "Rotate Phone" animated intro (5s) for Part 1
+    private val _addRotationIntro = MutableStateFlow(false)
+    val addRotationIntro: StateFlow<Boolean> = _addRotationIntro.asStateFlow()
 
     // Static blurred background frame
     private val _bgFrameBitmap = MutableStateFlow<Bitmap?>(null)
@@ -74,6 +88,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Controls manual "Edit Video" trimmer bottom modal
     private val _showTrimEditor = MutableStateFlow(false)
     val showTrimEditor: StateFlow<Boolean> = _showTrimEditor.asStateFlow()
+
+    private var thumbnailJob: Job? = null
 
     fun onVideoPicked(uri: Uri) {
         viewModelScope.launch {
@@ -142,14 +158,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recalculateSplits(uri, newRange, _splitDurationMs.value)
     }
 
+    fun setFramingMode(mode: LandscapeFramingMode) {
+        _framingMode.value = mode
+        val uri = _selectedUri.value ?: return
+        _selectedPartIndex.value = 1
+        recalculateSplits(uri, _overallTrimRange.value, _splitDurationMs.value)
+    }
+
+    fun toggleRotationAngle() {
+        _rotationAngle.value = _rotationAngle.value.flipped()
+    }
+
+    fun setAddRotationIntro(enabled: Boolean) {
+        _addRotationIntro.value = enabled
+        val uri = _selectedUri.value ?: return
+        _selectedPartIndex.value = 1
+        recalculateSplits(uri, _overallTrimRange.value, _splitDurationMs.value)
+    }
+
     private fun recalculateSplits(uri: Uri, range: TrimRange, sliceMs: Long) {
-        val rawSplits = VideoSplitter.calculateSplitsForRange(range, sliceMs)
+        val introDurationMs = if (_framingMode.value == LandscapeFramingMode.ROTATE && _addRotationIntro.value) 5_000L else 0L
+        val rawSplits = VideoSplitter.calculateSplitsForRange(range, sliceMs, introDurationMs)
         _splitSegments.value = rawSplits
         updatePreset()
 
-        // Load thumbnails for each split part
-        viewModelScope.launch {
+        thumbnailJob?.cancel()
+        thumbnailJob = viewModelScope.launch {
+            // Short debounce to prevent disk thrashing while dragging slider
+            kotlinx.coroutines.delay(100L)
             val updated = rawSplits.map { segment ->
+                if (!isActive) return@launch
                 val thumb = ThumbnailExtractor.extractFrame(
                     context = getApplication(),
                     videoUri = uri,
@@ -157,7 +195,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 segment.copy(thumbnail = thumb)
             }
-            _splitSegments.value = updated
+            if (isActive) {
+                _splitSegments.value = updated
+            }
         }
     }
 
@@ -231,6 +271,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     preset = preset,
                     sourceWidth = meta?.displayWidth ?: 0,
                     sourceHeight = meta?.displayHeight ?: 0,
+                    framingMode = _framingMode.value,
+                    rotationAngle = _rotationAngle.value,
+                    hasIntroAnimation = segment.hasIntroAnimation,
                     onProgress = { progress ->
                         _transcodeState.value = TranscodeState.Processing(
                             progressPercentage = progress,

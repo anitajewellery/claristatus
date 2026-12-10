@@ -20,15 +20,21 @@ object TargetConfigResolver {
     const val STATUS_FHD_WIDTH = 1152
     const val STATUS_FHD_HEIGHT = 1920
     const val FHD_MAX_EDGE = 1920
-    const val FHD_TARGET_BITRATE = 3_900_000 // 3.9 Mbps (exact PureStatus 1.mp4 bitrate)
-    const val FHD_MAX_BITRATE = 4_200_000    // 4.2 Mbps ceiling
+    const val FHD_TARGET_BITRATE = 3_200_000 // 3.2 Mbps (calibrated so 30s clips stay ~12.5-13.5 MB, safely under WhatsApp 16MB re-encode trigger)
+    const val FHD_MAX_BITRATE = 3_500_000    // 3.5 Mbps ceiling
 
     // HD Presets (WhatsApp HD Canvas: 768 x 1280)
     const val STATUS_HD_WIDTH = 768
     const val STATUS_HD_HEIGHT = 1280
     const val HD_MAX_EDGE = 1280
-    const val HD_TARGET_BITRATE = 2_400_000  // 2.4 Mbps (matches WhatsApp HD Chat sweet spot)
-    const val HD_MAX_BITRATE = 2_800_000     // 2.8 Mbps ceiling
+    const val HD_TARGET_BITRATE = 2_200_000  // 2.2 Mbps
+    const val HD_MAX_BITRATE = 2_500_000     // 2.5 Mbps ceiling
+
+    // Landscape Presets (Standard 16:9 Canvas)
+    const val LANDSCAPE_FHD_WIDTH = 1920
+    const val LANDSCAPE_FHD_HEIGHT = 1080
+    const val LANDSCAPE_HD_WIDTH = 1280
+    const val LANDSCAPE_HD_HEIGHT = 720
 
     /**
      * Resolves the compression preset according to the selected duration and source video dimensions.
@@ -79,31 +85,23 @@ object TargetConfigResolver {
     }
 
     /**
-     * Calculates target display dimensions using the exact status canvas.
-     * For Full HD portrait status: Returns 1152 x 1920 (PureStatus canvas).
-     * For HD portrait status: Returns 720 x 1280.
+     * Calculates target display dimensions based on video orientation and max edge.
+     *
+     * In WhatsApp Status, mobile clients enforce a vertical 9:16 container. If a horizontal
+     * video (width > 1280) is uploaded directly, WhatsApp mobile forcibly downscales it to 720p @ 1.6 Mbps.
+     * By placing landscape videos into the standard vertical 9:16 canvas (1152x1920 FHD / 768x1280 HD)
+     * using LAYOUT_SCALE_TO_FIT (letterboxing), WhatsApp mobile treats the video as a native Full HD status
+     * and does NOT re-encode or downscale it, preserving full 1080p visual fidelity and 0% cropping.
      */
     fun calculateTargetDimensions(
         srcWidth: Int,
         srcHeight: Int,
         maxEdge: Int
     ): Pair<Int, Int> {
-        val isPortrait = srcHeight >= srcWidth
-
         return if (maxEdge >= 1920) {
-            // Full HD Status Canvas
-            if (isPortrait) {
-                Pair(STATUS_FHD_WIDTH, STATUS_FHD_HEIGHT) // 1152 x 1920
-            } else {
-                Pair(STATUS_FHD_HEIGHT, STATUS_FHD_WIDTH) // 1920 x 1152
-            }
+            Pair(STATUS_FHD_WIDTH, STATUS_FHD_HEIGHT) // 1152 x 1920
         } else {
-            // HD Status Canvas
-            if (isPortrait) {
-                Pair(STATUS_HD_WIDTH, STATUS_HD_HEIGHT) // 720 x 1280
-            } else {
-                Pair(STATUS_HD_HEIGHT, STATUS_HD_WIDTH) // 1280 x 720
-            }
+            Pair(STATUS_HD_WIDTH, STATUS_HD_HEIGHT)   // 768 x 1280
         }
     }
 }

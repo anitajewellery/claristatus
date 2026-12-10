@@ -4,17 +4,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -23,6 +26,7 @@ import androidx.compose.ui.window.Dialog
 import com.claristatus.app.domain.CompanionClient
 import com.claristatus.app.domain.DiscoveredCompanion
 import com.claristatus.app.ui.theme.*
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -33,6 +37,9 @@ fun CompanionSendDialog(
     onSend: (ip: String, phone: String, onResult: (Result<String>) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
     var serverIp by remember { mutableStateOf(initialIp) }
     var phoneNumber by remember { mutableStateOf(initialPhone) }
     var isSending by remember { mutableStateOf(false) }
@@ -42,14 +49,30 @@ fun CompanionSendDialog(
     var isSearchingCompanion by remember { mutableStateOf(true) }
     var discoveredPc by remember { mutableStateOf<DiscoveredCompanion?>(null) }
     var showManualIp by remember { mutableStateOf(false) }
+    var showHotspotHelp by remember { mutableStateOf(false) }
+
+    fun triggerScan() {
+        coroutineScope.launch {
+            isSearchingCompanion = true
+            isError = false
+            statusMessage = null
+            val found = CompanionClient.autoFindCompanion()
+            isSearchingCompanion = false
+            if (found != null) {
+                discoveredPc = found
+                serverIp = found.ip
+                // Auto-fill phone if companion has one registered and field is blank
+                if (phoneNumber.isBlank()) {
+                    CompanionClient.checkCompanionStatus(context, found.ip).getOrNull()?.defaultPhone?.let {
+                        if (it.isNotBlank()) phoneNumber = it
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
-        val found = CompanionClient.discoverCompanionOnLan(timeoutMs = 1800)
-        isSearchingCompanion = false
-        if (found != null) {
-            discoveredPc = found
-            serverIp = found.ip
-        }
+        triggerScan()
     }
 
     Dialog(onDismissRequest = { if (!isSending) onDismiss() }) {
@@ -57,13 +80,16 @@ fun CompanionSendDialog(
             shape = RoundedCornerShape(22.dp),
             color = ObsidianSurface,
             border = BorderStroke(1.dp, ObsidianBorder),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header
                 Row(
@@ -94,7 +120,7 @@ fun CompanionSendDialog(
 
                 HorizontalDivider(color = ObsidianBorder)
 
-                // Auto-Discovery Card
+                // 1. Auto-Discovery State Cards
                 if (discoveredPc != null) {
                     Surface(
                         color = SuccessGreen.copy(alpha = 0.12f),
@@ -110,23 +136,29 @@ fun CompanionSendDialog(
                             Text("🟢", fontSize = 16.sp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Connected to: ${discoveredPc?.name}",
+                                    text = "Connected: ${discoveredPc?.name}",
                                     fontWeight = FontWeight.Bold,
                                     color = SuccessGreen,
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = "Local Wi-Fi IP: ${discoveredPc?.ip}:3000",
+                                    text = "IP: ${discoveredPc?.ip}:3000",
                                     color = TextSecondary,
                                     fontSize = 11.sp
                                 )
                             }
-                            Text(
-                                text = "Auto",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SuccessGreen,
-                                fontWeight = FontWeight.Bold
-                            )
+                            IconButton(
+                                onClick = { triggerScan() },
+                                modifier = Modifier.size(28.dp),
+                                enabled = !isSending && !isSearchingCompanion
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Scan Again",
+                                    tint = SuccessGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 } else if (isSearchingCompanion) {
@@ -146,10 +178,60 @@ fun CompanionSendDialog(
                                 color = EmeraldPrimary
                             )
                             Text(
-                                text = "Searching for PC Companion on Wi-Fi...",
+                                text = "Auto-scanning Wi-Fi & Hotspot for PC...",
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
+                        }
+                    }
+                } else {
+                    // Not discovered card
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ObsidianBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Wifi,
+                                    contentDescription = null,
+                                    tint = WarningYellow,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "PC not found automatically",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            TextButton(
+                                onClick = { triggerScan() },
+                                enabled = !isSending,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text("Scan Again", color = EmeraldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -192,8 +274,8 @@ fun CompanionSendDialog(
                     OutlinedTextField(
                         value = serverIp,
                         onValueChange = { serverIp = it },
-                        label = { Text("PC Local Wi-Fi IP") },
-                        placeholder = { Text("e.g. 192.168.1.5") },
+                        label = { Text("PC Local IP (Wi-Fi or Hotspot)") },
+                        placeholder = { Text("e.g. 192.168.43.2 or 192.168.1.5") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -204,6 +286,58 @@ fun CompanionSendDialog(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                // Hotspot Helper Toggle Link
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showHotspotHelp = !showHotspotHelp },
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = if (showHotspotHelp) "▲ Hide Hotspot Guide" else "💡 Router blocking? Use Mobile Hotspot",
+                        color = EmeraldPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // 2. Mobile Hotspot Assistance Card (shown if toggled or on connection error)
+                AnimatedVisibility(visible = showHotspotHelp || (isError && (statusMessage?.contains("connect", ignoreCase = true) == true || statusMessage?.contains("fail", ignoreCase = true) == true))) {
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("💡", fontSize = 14.sp)
+                                Text(
+                                    text = "100% Reliable Fix: Mobile Hotspot",
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldPrimary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Text(
+                                text = "If your home Wi-Fi router isolates devices:\n" +
+                                        "1. Turn on Mobile Hotspot on this phone.\n" +
+                                        "2. Connect your PC's Wi-Fi to your phone's hotspot.\n" +
+                                        "3. Tap 'Scan Again 🔄' above — it will auto-detect your PC!",
+                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
                 }
 
                 if (statusMessage != null) {
@@ -251,6 +385,7 @@ fun CompanionSendDialog(
                                     onFailure = { err ->
                                         isError = true
                                         statusMessage = err.message ?: "Failed to connect to PC Companion"
+                                        showHotspotHelp = true
                                     }
                                 )
                             }

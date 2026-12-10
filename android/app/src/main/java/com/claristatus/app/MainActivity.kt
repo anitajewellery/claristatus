@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.claristatus.app.data.model.CompressionPreset
@@ -72,6 +73,9 @@ class MainActivity : ComponentActivity() {
                 val splitDurationMs by viewModel.splitDurationMs.collectAsState()
                 val qualityOption by viewModel.qualityOption.collectAsState()
                 val overallTrimRange by viewModel.overallTrimRange.collectAsState()
+                val framingMode by viewModel.framingMode.collectAsState()
+                val rotationAngle by viewModel.rotationAngle.collectAsState()
+                val addRotationIntro by viewModel.addRotationIntro.collectAsState()
                 val transcodeState by viewModel.transcodeState.collectAsState()
                 val isLoadingMetadata by viewModel.isLoadingMetadata.collectAsState()
                 val durationError by viewModel.durationError.collectAsState()
@@ -229,14 +233,22 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // Floating Bottom Sheet
+                                val isLandscapeVideo = (metadata?.displayWidth ?: 0) > (metadata?.displayHeight ?: 0)
                                 PureStatusEditorCard(
                                     splitSegments = splitSegments,
                                     selectedPartIndex = selectedPartIndex,
                                     qualityOption = qualityOption,
                                     splitDurationMs = splitDurationMs,
+                                    isLandscape = isLandscapeVideo,
+                                    framingMode = framingMode,
+                                    rotationAngle = rotationAngle,
+                                    addRotationIntro = addRotationIntro,
                                     onSelectPart = { segment -> viewModel.selectPart(segment) },
                                     onQualitySelected = { q -> viewModel.onQualityOptionSelected(q) },
                                     onSplitDurationSelected = { ms -> viewModel.onSplitDurationSelected(ms) },
+                                    onFramingModeSelected = { mode -> viewModel.setFramingMode(mode) },
+                                    onToggleRotationAngle = { viewModel.toggleRotationAngle() },
+                                    onToggleRotationIntro = { enabled -> viewModel.setAddRotationIntro(enabled) },
                                     onToggleTrimEditor = { viewModel.toggleTrimEditor(true) },
                                     onCompress = {
                                         viewModel.startBatchCompression(context)
@@ -249,25 +261,64 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // Manual "Edit Video" Trimmer Dialog (Across whole video)
-                        if (showTrimEditor && metadata != null) {
-                            Dialog(onDismissRequest = { viewModel.toggleTrimEditor(false) }) {
+                        if (showTrimEditor && metadata != null && selectedUri != null) {
+                            var previewScrubPositionMs by remember { mutableStateOf<Long?>(null) }
+                            val isLandscapeVideo = (metadata?.displayWidth ?: 0) > (metadata?.displayHeight ?: 0)
+                            val previewRotation = if (isLandscapeVideo && framingMode == com.claristatus.app.data.model.LandscapeFramingMode.ROTATE) rotationAngle.degrees else 0f
+
+                            Dialog(
+                                onDismissRequest = { viewModel.toggleTrimEditor(false) },
+                                properties = DialogProperties(usePlatformDefaultWidth = false)
+                            ) {
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = ObsidianSurface,
                                     border = BorderStroke(1.dp, ObsidianBorder),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.94f)
+                                        .padding(vertical = 16.dp)
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(20.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                                        modifier = Modifier.padding(18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(14.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                         Text(
-                                            text = "Trim Video",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextPrimary
-                                         )
+                                        // Header with Title and Close button
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Trim Video ✂️",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextPrimary
+                                            )
+
+                                            IconButton(
+                                                onClick = { viewModel.toggleTrimEditor(false) },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Close",
+                                                    tint = TextSecondary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+
+                                        // Live Video Preview with scrub seeking & playback loop
+                                        VideoPlayerView(
+                                            uri = selectedUri!!,
+                                            trimRange = overallTrimRange,
+                                            seekToMs = previewScrubPositionMs,
+                                            rotationDegrees = previewRotation,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(230.dp)
+                                        )
 
                                         val selectedSec = overallTrimRange.durationSeconds
                                         val partsCount = splitSegments.size
@@ -281,13 +332,16 @@ class MainActivity : ComponentActivity() {
                                         TrimSlider(
                                             totalDurationMs = metadata?.durationMs ?: 30_000L,
                                             trimRange = overallTrimRange,
-                                            onTrimChange = { newRange -> viewModel.onOverallTrimRangeChanged(newRange) }
+                                            onTrimChange = { newRange -> viewModel.onOverallTrimRangeChanged(newRange) },
+                                            onScrubPosition = { pos -> previewScrubPositionMs = pos },
+                                            onScrubFinished = { previewScrubPositionMs = null }
                                         )
 
                                         Button(
                                             onClick = { viewModel.toggleTrimEditor(false) },
                                             modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground),
+                                            shape = RoundedCornerShape(14.dp)
                                         ) {
                                             Text("Done", fontWeight = FontWeight.Bold)
                                         }
