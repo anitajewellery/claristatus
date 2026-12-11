@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.stringResource
 import com.claristatus.app.R
+import com.claristatus.app.domain.CompanionDiscoveryPhase
 import com.claristatus.app.domain.PhoneNumberValidation
 import com.claristatus.app.domain.PhoneNumberValidator
 import com.claristatus.app.ui.CompanionSendUiState
@@ -155,21 +156,58 @@ fun CompanionSendDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = EmeraldPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.auto_scanning_pc),
-                                color = TextSecondary,
-                                fontSize = 12.sp
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = EmeraldPrimary
+                                )
+                                // Real progress, not a time promise:
+                                // UDP attempt count, then addresses
+                                // checked out of the sweep total.
+                                val progress = state.discoveryProgress
+                                Text(
+                                    text = when {
+                                        progress == null ->
+                                            stringResource(R.string.auto_scanning_pc)
+                                        progress.phase ==
+                                            CompanionDiscoveryPhase.UDP_BROADCAST ->
+                                            stringResource(
+                                                R.string.scanning_pc_attempt,
+                                                progress.attempt,
+                                                progress.maxAttempts
+                                            )
+                                        else -> stringResource(
+                                            R.string.scanning_subnet_progress,
+                                            progress.subnetPrefix.orEmpty(),
+                                            progress.checkedAddresses,
+                                            progress.totalAddresses
+                                        )
+                                    },
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            val scanProgress = state.discoveryProgress
+                            if (scanProgress != null &&
+                                scanProgress.phase ==
+                                CompanionDiscoveryPhase.SUBNET_SCAN &&
+                                scanProgress.totalAddresses > 0
+                            ) {
+                                LinearProgressIndicator(
+                                    progress = { scanProgress.fraction },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = EmeraldPrimary,
+                                    trackColor = ObsidianBorder
+                                )
+                            }
                         }
                     }
                 } else {

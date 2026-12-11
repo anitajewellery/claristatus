@@ -30,4 +30,64 @@ class CompanionDiscoveryTest {
             CompanionDiscoveryPolicy.UDP_ATTEMPTS * CompanionDiscoveryPolicy.UDP_TIMEOUT_MS
         )
     }
+
+    @Test
+    fun `scan progress counts checked addresses per batch`() {
+        assertEquals(
+            35,
+            CompanionDiscoveryPolicy.checkedAfterBatch(
+                batchIndex = 0,
+                batchSize = 35,
+                totalAddresses = 253
+            )
+        )
+        assertEquals(
+            70,
+            CompanionDiscoveryPolicy.checkedAfterBatch(
+                batchIndex = 1,
+                batchSize = 35,
+                totalAddresses = 253
+            )
+        )
+        // Final partial batch clamps to the real total.
+        assertEquals(
+            253,
+            CompanionDiscoveryPolicy.checkedAfterBatch(
+                batchIndex = 7,
+                batchSize = 35,
+                totalAddresses = 253
+            )
+        )
+    }
+
+    @Test
+    fun `progress fraction is clamped and safe without a total`() {
+        assertEquals(
+            0f,
+            CompanionDiscoveryProgress(
+                phase = CompanionDiscoveryPhase.SUBNET_SCAN,
+                checkedAddresses = 10,
+                totalAddresses = 0
+            ).fraction,
+            0.0001f
+        )
+        assertEquals(
+            0.5f,
+            CompanionDiscoveryProgress(
+                phase = CompanionDiscoveryPhase.SUBNET_SCAN,
+                checkedAddresses = 50,
+                totalAddresses = 100
+            ).fraction,
+            0.0001f
+        )
+        assertEquals(
+            1f,
+            CompanionDiscoveryProgress(
+                phase = CompanionDiscoveryPhase.SUBNET_SCAN,
+                checkedAddresses = 120,
+                totalAddresses = 100
+            ).fraction,
+            0.0001f
+        )
+    }
 }

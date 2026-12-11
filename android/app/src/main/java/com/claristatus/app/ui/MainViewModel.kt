@@ -19,6 +19,7 @@ import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
 import com.claristatus.app.R
 import com.claristatus.app.domain.CompanionClient
+import com.claristatus.app.domain.CompanionDiscoveryProgress
 import com.claristatus.app.domain.CompanionSendStatusCheck
 import com.claristatus.app.domain.PendingCompanionSendStore
 import com.claristatus.app.domain.PendingSendRestore
@@ -790,18 +791,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val openState = _companionSendUiState.value ?: return
         if (openState.isSending) return
         updateCompanionSendUiState {
-            it.copy(isSearchingCompanion = true, isError = false, statusMessage = null)
+            it.copy(
+                isSearchingCompanion = true,
+                isError = false,
+                statusMessage = null,
+                discoveryProgress = null
+            )
         }
         companionScanJob?.cancel()
         companionScanJob = viewModelScope.launch {
-            val found = CompanionClient.autoFindCompanion(getApplication<Application>())
+            val found = CompanionClient.autoFindCompanion(
+                getApplication<Application>()
+            ) { progress ->
+                // Progress arrives from the discovery IO thread; only
+                // the still-open dialog for the same file takes it.
+                updateCompanionSendUiStateFor(openState.file) {
+                    if (it.isSearchingCompanion) {
+                        it.copy(discoveryProgress = progress)
+                    } else {
+                        it
+                    }
+                }
+            }
             // The dialog may have been dismissed (or reopened for another
             // part) while scanning; only the still-open dialog for the
             // same file takes the result.
             if (_companionSendUiState.value?.file != openState.file) return@launch
             if (found == null) {
                 updateCompanionSendUiStateFor(openState.file) {
-                    it.copy(isSearchingCompanion = false)
+                    it.copy(isSearchingCompanion = false, discoveryProgress = null)
                 }
                 return@launch
             }
@@ -812,9 +830,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val followsDiscovery = _companionSendUiState.value?.serverIpHandEdited != true
             updateCompanionSendUiStateFor(openState.file) {
                 if (it.serverIpHandEdited) {
-                    it.copy(isSearchingCompanion = false, discoveredPc = found)
+                    it.copy(
+                        isSearchingCompanion = false,
+                        discoveredPc = found,
+                        discoveryProgress = null
+                    )
                 } else {
-                    it.copy(isSearchingCompanion = false, discoveredPc = found, serverIp = found.ip)
+                    it.copy(
+                        isSearchingCompanion = false,
+                        discoveredPc = found,
+                        serverIp = found.ip,
+                        discoveryProgress = null
+                    )
                 }
             }
             if (followsDiscovery) {
@@ -1138,6 +1165,9 @@ data class CompanionSendUiState(
     val statusMessage: String? = null,
     val isError: Boolean = false,
     val isSearchingCompanion: Boolean = true,
+    // Real discovery progress (UDP attempt / addresses checked), so
+    // the dialog never has to guess how long the search will take.
+    val discoveryProgress: CompanionDiscoveryProgress? = null,
     val discoveredPc: DiscoveredCompanion? = null,
     val showManualIp: Boolean = false,
     val showHotspotHelp: Boolean = false,
