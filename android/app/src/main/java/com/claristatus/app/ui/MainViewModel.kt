@@ -338,6 +338,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             rotationAngle = _rotationAngle.value
         )
         batchActive = true
+        _companionSentFileKeys.value = emptySet()
         _transcodeState.value = TranscodeState.Processing(
             progressPercentage = 0,
             currentPart = 1,
@@ -418,6 +419,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // guard Back during a send (UI pack A4).
     private val _isCompanionSendInFlight = MutableStateFlow(false)
     val isCompanionSendInFlight: StateFlow<Boolean> = _isCompanionSendInFlight.asStateFlow()
+
+    // Files the companion has confirmed delivered (UI pack C3), keyed by
+    // the same file identity as pending sends. Held here so the batch
+    // success list keeps its per-part "sent" checkmarks across dialog
+    // dismissal/reopen and rotation. Only a delivered outcome adds a
+    // key: failed, still-uploading and unknown-outcome parts stay
+    // re-sendable, exactly as PR 5 left them.
+    private val _companionSentFileKeys = MutableStateFlow<Set<String>>(emptySet())
+    val companionSentFileKeys: StateFlow<Set<String>> = _companionSentFileKeys.asStateFlow()
+
+    fun companionFileKey(file: File): String =
+        "${file.absolutePath}|${file.length()}|${file.lastModified()}"
 
     // Companion send dialog state (UI pack B1). Held here, not in the
     // dialog's remember, so rotation mid-send recreates the dialog onto
@@ -582,7 +595,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onAccepted: () -> Unit = {},
         onResult: (Result<String>) -> Unit
     ) {
-        val fileKey = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
+        val fileKey = companionFileKey(file)
 
         var entryToStart: PendingCompanionSend? = null
         var resumeJobId: String? = null
@@ -690,6 +703,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val callbacks = synchronized(companionSendLock) {
                 entry.running = false
+                if (result.isSuccess) {
+                    _companionSentFileKeys.value = _companionSentFileKeys.value + fileKey
+                }
                 // Terminal outcomes (delivered, failed, 404, pre-accept
                 // errors) clear the pending entry so a deliberate manual
                 // resend stays possible. A still-uploading timeout keeps
@@ -731,6 +747,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _showTrimEditor.value = false
         companionScanJob?.cancel()
         _companionSendUiState.value = null
+        _companionSentFileKeys.value = emptySet()
     }
 }
 

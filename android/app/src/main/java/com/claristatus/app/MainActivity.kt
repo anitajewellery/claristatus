@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
                 val showTrimEditor by viewModel.showTrimEditor.collectAsState()
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
                 val companionSendUiState by viewModel.companionSendUiState.collectAsState()
+                val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
@@ -471,6 +472,7 @@ class MainActivity : ComponentActivity() {
                                             initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
                                         )
                                     },
+                                    isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
                                     onDone = { viewModel.reset() }
                                 )
                             }

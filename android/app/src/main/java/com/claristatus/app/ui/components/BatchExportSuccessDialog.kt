@@ -34,6 +34,9 @@ fun BatchExportSuccessDialog(
     // Opens the companion send dialog, whose state lives in the
     // ViewModel so it survives rotation (UI pack B1).
     onSendViaCompanion: (File) -> Unit,
+    // Per-part delivered state (UI pack C3), backed by ViewModel state
+    // so it survives dismissal/reopen. Only delivered parts return true.
+    isPartSent: (File) -> Boolean = { false },
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
@@ -148,10 +151,16 @@ fun BatchExportSuccessDialog(
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    // 1080p PC Companion Button (Only shown if 1080p is available / duration <= 30s)
+                                    // 1080p PC Companion Button (Only shown if 1080p is available / duration <= 30s).
+                                    // Once the companion confirms delivery the
+                                    // part shows a checkmark and re-send is
+                                    // disabled (UI pack C3); the 720p phone
+                                    // route stays available.
                                     if (is1080pAvailable) {
+                                        val isSent = file != null && isPartSent(file)
                                         Button(
                                             onClick = { if (file != null) onSendViaCompanion(file) },
+                                            enabled = !isSent,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = EmeraldPrimary,
                                                 contentColor = ObsidianBackground
@@ -160,9 +169,13 @@ fun BatchExportSuccessDialog(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.height(34.dp)
                                         ) {
-                                            Icon(imageVector = Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Icon(
+                                                imageVector = if (isSent) Icons.Default.CheckCircle else Icons.Default.Computer,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(13.dp)
+                                            )
                                             Spacer(modifier = Modifier.width(3.dp))
-                                            Text(text = "1080p", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(text = if (isSent) "Sent" else "1080p", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
 
