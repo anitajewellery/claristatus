@@ -465,12 +465,16 @@ class MainActivity : ComponentActivity() {
                                 BatchExportSuccessDialog(
                                     batchState = state,
                                     onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onSendViaCompanion = { file ->
-                                        viewModel.openCompanionSendDialog(
-                                            file = file,
-                                            initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
-                                            initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
-                                        )
+                                    onSendViaCompanion = { segment ->
+                                        segment.outputFile?.let { file ->
+                                            viewModel.openCompanionSendDialog(
+                                                file = file,
+                                                initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
+                                                initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context),
+                                                partIndex = segment.partIndex,
+                                                totalParts = segment.totalParts
+                                            )
+                                        }
                                     },
                                     isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
                                     onDone = { viewModel.reset() }

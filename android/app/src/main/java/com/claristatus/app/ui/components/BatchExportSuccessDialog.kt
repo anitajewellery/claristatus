@@ -36,7 +36,7 @@ fun BatchExportSuccessDialog(
     onShareSinglePart: (File) -> Unit,
     // Opens the companion send dialog, whose state lives in the
     // ViewModel so it survives rotation (UI pack B1).
-    onSendViaCompanion: (File) -> Unit,
+    onSendViaCompanion: (SplitSegment) -> Unit,
     // Per-part delivered state (UI pack C3), backed by ViewModel state
     // so it survives dismissal/reopen. Only delivered parts return true.
     isPartSent: (File) -> Boolean = { false },
@@ -198,7 +198,7 @@ fun BatchExportSuccessDialog(
                                     if (is1080pAvailable) {
                                         val isSent = file != null && isPartSent(file)
                                         Button(
-                                            onClick = { if (file != null) onSendViaCompanion(file) },
+                                            onClick = { if (file != null) onSendViaCompanion(segment) },
                                             enabled = !isSent,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = EmeraldPrimary,

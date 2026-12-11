@@ -461,7 +461,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         restorePersistedPendingSend()
     }
 
-    fun openCompanionSendDialog(file: File, initialIp: String, initialPhone: String) {
+    fun openCompanionSendDialog(
+        file: File,
+        initialIp: String,
+        initialPhone: String,
+        partIndex: Int? = null,
+        totalParts: Int? = null
+    ) {
         // A send already in flight keeps its dialog; never replace its
         // state out from under the pending outcome.
         if (_companionSendUiState.value?.isSending == true) return
@@ -482,17 +488,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isError = true,
                 statusMessage = getApplication<Application>()
                     .getString(R.string.send_interrupted_unknown),
-                interruptedSend = true
+                interruptedSend = true,
+                partIndex = partIndex ?: partIndexFromFileName(file),
+                totalParts = totalParts
             )
             return
         }
         _companionSendUiState.value = CompanionSendUiState(
             file = file,
             serverIp = initialIp,
-            phoneNumber = initialPhone
+            phoneNumber = initialPhone,
+            partIndex = partIndex,
+            totalParts = totalParts
         )
         triggerCompanionScan()
     }
+
+    /**
+     * Batch outputs are named Story_Part<N>_<timestamp>.mp4. The total
+     * is not persisted with a pending send, so a restored dialog can
+     * still name its part even when it cannot say "of M".
+     */
+    private fun partIndexFromFileName(file: File): Int? =
+        Regex("""Story_Part(\d+)_""").find(file.name)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()
 
     /**
      * Process-death restore (PR 14). A persisted pending send is never
@@ -553,7 +572,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (checking) R.string.send_interrupted_checking
                 else R.string.send_interrupted_unknown
             ),
-            interruptedSend = !checking
+            interruptedSend = !checking,
+            partIndex = partIndexFromFileName(File(record.filePath))
         )
         return entry
     }
@@ -1173,5 +1193,9 @@ data class CompanionSendUiState(
     val showHotspotHelp: Boolean = false,
     // Restored after process death with unknown outcome: the dialog
     // offers explicit Retry/Discard instead of the normal Send.
-    val interruptedSend: Boolean = false
+    val interruptedSend: Boolean = false,
+    // Which part of a multi-part batch this dialog sends. Total is
+    // null for a send restored after process death (not persisted).
+    val partIndex: Int? = null,
+    val totalParts: Int? = null
 )

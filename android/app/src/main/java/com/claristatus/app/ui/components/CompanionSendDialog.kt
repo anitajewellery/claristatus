@@ -100,6 +100,33 @@ fun CompanionSendDialog(
                             color = TextSecondary,
                             fontSize = 11.sp
                         )
+                        // Which part this dialog sends, so a multi-part
+                        // batch never leaves the user guessing. A send
+                        // restored after process death knows its part
+                        // but not the total.
+                        val partIndex = state.partIndex
+                        val totalParts = state.totalParts
+                        if (partIndex != null && totalParts != null && totalParts > 1) {
+                            Text(
+                                text = stringResource(
+                                    R.string.part_of_total,
+                                    partIndex,
+                                    totalParts
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EmeraldPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        } else if (partIndex != null && totalParts == null) {
+                            Text(
+                                text = stringResource(R.string.part_number, partIndex),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EmeraldPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
 
