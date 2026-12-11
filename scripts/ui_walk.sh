@@ -109,10 +109,25 @@ dismiss_permission() {
   fi
 }
 
-# Wait until the picker screen's own text is visible (up to ~60s).
+# Is our activity the resumed one? Used to tell "app never came to
+# the foreground" (relaunch) apart from "app foreground but picker
+# text not rendered yet" (keep waiting).
+app_foreground() {
+  adb shell dumpsys activity activities 2>/dev/null \
+    | grep -E "topResumedActivity|ResumedActivity" \
+    | grep -q "$PKG"
+}
+
+# Wait until the picker screen's own text is visible (up to ~90s).
+# A single am start can be dropped while the system is churning
+# through a global config change (the font_scale leg) on this 2 GB
+# emulator, leaving the launcher in front for the whole wait. So if
+# the app is not foreground, relaunch every ~15s instead of only
+# photographing the launcher. Still fail hard if the picker never
+# shows: retries never turn a genuine non-start into a pass.
 wait_for_app() {
-  local i=0
-  while [ $i -lt 12 ]; do
+  local i=0 fg
+  while [ $i -lt 18 ]; do
     dismiss_anr || true
     dismiss_permission
     grab_dump
@@ -120,19 +135,30 @@ wait_for_app() {
       log "APP READY after ${i}x5s"
       return 0
     fi
+    if app_foreground; then fg=yes; else fg=no; fi
+    log "wait_for_app attempt $i: picker not visible, foreground=$fg pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
+    if [ "$fg" = "no" ] && [ $((i % 3)) -eq 2 ] \
+       && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null \
+       && ! grep -q "send you notifications" /tmp/dump.xml 2>/dev/null; then
+      log "app not foreground — relaunching $PKG (attempt $i)"
+      launch_app || log "relaunch attempt $i reported an error — still waiting"
+    fi
     sleep 5
     i=$((i + 1))
   done
-  log "APP NOT READY after 60s — failing the walk (package $PKG never showed the picker)"
+  log "APP NOT READY after 90s — failing the walk (package $PKG never showed the picker)"
   return 1
 }
 
 # Launch the app, logging the resolved package and the am start
 # result. adb shell exits 0 even when am reports an error (e.g. the
 # component does not exist), so inspect the output text too.
+# -W waits for the launch to complete so the log carries the real
+# outcome; clear-top/single-top brings an existing instance forward
+# instead of stacking a second MainActivity on relaunch.
 launch_app() {
   local out
-  out=$(adb shell am start -n "$PKG/com.claristatus.app.MainActivity" 2>&1)
+  out=$(adb shell am start -W --activity-clear-top --activity-single-top -n "$PKG/com.claristatus.app.MainActivity" 2>&1)
   log "am start $PKG/com.claristatus.app.MainActivity -> $out"
   case "$out" in
     *Error*|*error*) log "ERROR: am start failed for $PKG"; return 1 ;;
@@ -294,9 +320,13 @@ adb shell settings put system accelerometer_rotation 1
 sleep 3
 
 # ---- Picker at font_scale 1.3 (budget-phone accessibility) ----
+# Force-stop first, then change font_scale and let the global config
+# change settle before relaunching: launching into the churn on this
+# 2 GB emulator can lose the start and leave the launcher in front
+# (wait_for_app also relaunches if the app never comes foreground).
+adb shell am force-stop "$PKG"
 adb shell settings put system font_scale 1.3
-adb shell am force-stop $PKG
-sleep 1
+sleep 5
 if ! launch_app; then
   shot 00_launch_failed_font130
   dumpwin 00_launch_failed_font130
