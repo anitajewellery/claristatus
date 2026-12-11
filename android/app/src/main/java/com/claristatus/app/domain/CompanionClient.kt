@@ -36,6 +36,22 @@ data class DiscoveredCompanion(
 )
 
 /**
+ * Pure UDP discovery bounds, kept separate so the retry arithmetic is
+ * unit-testable without sockets.
+ */
+internal object CompanionDiscoveryPolicy {
+    // Three short UDP rounds instead of one long one: a single dropped
+    // broadcast/reply no longer sends discovery straight to the much
+    // slower subnet sweep. Worst case is 3 x 700ms = 2.1s before the
+    // sweep; a valid reply on any round stops discovery immediately.
+    const val UDP_ATTEMPTS = 3
+    const val UDP_TIMEOUT_MS = 700
+
+    fun shouldRetryUdp(attempt: Int, found: Boolean): Boolean =
+        !found && attempt < UDP_ATTEMPTS
+}
+
+/**
  * The companion accepted the video but had not confirmed WhatsApp delivery
  * within the phone's polling window. This is not a terminal failure: the
  * job may still deliver, so callers must keep the jobId and resume polling
@@ -185,9 +201,25 @@ object CompanionClient {
     }
 
     /**
-     * Fast UDP broadcast discovery across all active network interfaces and standard subnets.
+     * UDP broadcast discovery across all active network interfaces and
+     * standard subnets, retried for a few short rounds before the caller
+     * falls back to the subnet sweep. Each round uses a fresh socket and
+     * accepts only the first valid ClariStatus reply, so duplicate or
+     * unrelated responders cannot produce duplicate discoveries: the
+     * first valid reply wins and no further rounds run.
      */
-    suspend fun discoverCompanionOnLan(timeoutMs: Int = 1200): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+    suspend fun discoverCompanionOnLan(): DiscoveredCompanion? {
+        for (attempt in 1..CompanionDiscoveryPolicy.UDP_ATTEMPTS) {
+            val found = discoverCompanionOnce(CompanionDiscoveryPolicy.UDP_TIMEOUT_MS)
+            if (!CompanionDiscoveryPolicy.shouldRetryUdp(attempt, found != null)) {
+                return found
+            }
+        }
+        return null
+    }
+
+    /** One UDP broadcast round: send to every target, await one reply. */
+    private suspend fun discoverCompanionOnce(timeoutMs: Int): DiscoveredCompanion? = withContext(Dispatchers.IO) {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket().apply {
@@ -318,7 +350,7 @@ object CompanionClient {
     }
 
     /**
-     * Unified auto-finder: tries UDP broadcast first; falls back to the
+     * Unified auto-finder: tries retried UDP broadcast first; falls back to the
      * parallel HTTP subnet probe. The probe sweeps the last discovered
      * port (see [getServerPort]) with exactly the same bounds as the
      * old :3000 sweep — same subnet range, batch size and timeouts —
@@ -326,7 +358,7 @@ object CompanionClient {
      * next time.
      */
     suspend fun autoFindCompanion(context: Context): DiscoveredCompanion? = withContext(Dispatchers.IO) {
-        val udpResult = discoverCompanionOnLan(timeoutMs = 1200)
+        val udpResult = discoverCompanionOnLan()
         if (udpResult != null) {
             setServerPort(context, udpResult.port)
             return@withContext udpResult
