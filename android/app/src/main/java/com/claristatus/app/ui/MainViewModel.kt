@@ -463,7 +463,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onCompanionServerIpChanged(ip: String) {
-        updateCompanionSendUiState { it.copy(serverIp = ip) }
+        // Hand-edited this session: discovery must no longer overwrite
+        // (or persist over) what the user typed.
+        updateCompanionSendUiState { it.copy(serverIp = ip, serverIpHandEdited = true) }
     }
 
     fun onCompanionPhoneNumberChanged(phone: String) {
@@ -509,8 +511,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
+            // The IP field follows discovery — replacing even a stale
+            // saved/default address, which counts as not hand-edited —
+            // unless the user typed an IP this session. Only a field
+            // that follows discovery persists the discovered address.
+            val followsDiscovery = _companionSendUiState.value?.serverIpHandEdited != true
             updateCompanionSendUiStateFor(openState.file) {
-                it.copy(isSearchingCompanion = false, discoveredPc = found, serverIp = found.ip)
+                if (it.serverIpHandEdited) {
+                    it.copy(isSearchingCompanion = false, discoveredPc = found)
+                } else {
+                    it.copy(isSearchingCompanion = false, discoveredPc = found, serverIp = found.ip)
+                }
+            }
+            if (followsDiscovery) {
+                CompanionClient.setServerIp(getApplication<Application>(), found.ip)
             }
             // Auto-fill phone if companion has one registered and field is blank
             if (_companionSendUiState.value?.phoneNumber.isNullOrBlank()) {
@@ -763,6 +777,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 data class CompanionSendUiState(
     val file: File,
     val serverIp: String,
+    // False for the initial saved/default IP, so discovery replaces a
+    // stale address; true once the user types an IP this session, and
+    // discovery then leaves the field (and the saved IP) alone.
+    val serverIpHandEdited: Boolean = false,
     val phoneNumber: String,
     // False until the user edits the number in this dialog session, so
     // an empty untouched field shows the format hint, not a red error.
