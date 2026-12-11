@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
@@ -43,54 +42,15 @@ fun BatchExportSuccessDialog(
 
     var targetFileFor720pPrompt by remember { mutableStateOf<File?>(null) }
 
-    // 720p WhatsApp Chat Guidance Dialog
+    // 720p WhatsApp Chat Guidance Dialog (shared, UI pack C2)
     if (targetFileFor720pPrompt != null) {
-        AlertDialog(
-            onDismissRequest = { targetFileFor720pPrompt = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Smartphone,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(32.dp)
-                )
+        Share720pGuidanceDialog(
+            onConfirm = {
+                val file = targetFileFor720pPrompt
+                targetFileFor720pPrompt = null
+                if (file != null) onShareSinglePart(file)
             },
-            title = {
-                Text(
-                    text = "Share in 720p HD",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = "Share to your own chat ('Message yourself') in HD first, then forward to My Status to get 720p!",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val file = targetFileFor720pPrompt
-                        targetFileFor720pPrompt = null
-                        if (file != null) onShareSinglePart(file)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = ObsidianBackground
-                    )
-                ) {
-                    Text("Open WhatsApp", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { targetFileFor720pPrompt = null }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = ObsidianSurface
+            onDismiss = { targetFileFor720pPrompt = null }
         )
     }
 
@@ -138,47 +98,15 @@ fun BatchExportSuccessDialog(
                     )
                 }
 
-                // WhatsApp Guidance Card
-                Surface(
-                    color = EmeraldPrimary.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                // WhatsApp Guidance Card (shared, UI pack C2)
+                PostingToStatusGuidanceCard(
+                    is1080pAvailable = is1080pAvailable,
+                    availableText = "• Tap '1080p' for pure 1080p via PC Companion.
+• Tap '720p' to share via phone chat in HD.",
+                    cornerRadius = 14.dp,
+                    borderAlpha = 0.25f,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = EmeraldLight,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Posting to Status Without Quality Loss",
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldLight,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Text(
-                            text = if (is1080pAvailable) {
-                                "• Tap '1080p' for pure 1080p via PC Companion.\n• Tap '720p' to share via phone chat in HD."
-                            } else {
-                                "• Tap '720p' -> send to your own chat in HD -> forward to My Status."
-                            },
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
+                )
 
                 // List of parts with individual 1080p (if <=30s) and 720p buttons
                 LazyColumn(

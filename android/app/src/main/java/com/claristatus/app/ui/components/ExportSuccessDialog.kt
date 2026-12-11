@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
@@ -45,51 +44,12 @@ fun ExportSuccessDialog(
     var show720pPrompt by remember { mutableStateOf(false) }
 
     if (show720pPrompt) {
-        AlertDialog(
-            onDismissRequest = { show720pPrompt = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Smartphone,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(32.dp)
-                )
+        Share720pGuidanceDialog(
+            onConfirm = {
+                show720pPrompt = false
+                onShare()
             },
-            title = {
-                Text(
-                    text = "Share in 720p HD",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = "Share to your own chat ('Message yourself') in HD first, then forward to My Status to get 720p!",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        show720pPrompt = false
-                        onShare()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = ObsidianBackground
-                    )
-                ) {
-                    Text("Open WhatsApp", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { show720pPrompt = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = ObsidianSurface
+            onDismiss = { show720pPrompt = false }
         )
     }
 
@@ -181,47 +141,15 @@ fun ExportSuccessDialog(
                     }
                 }
 
-                // WhatsApp Guidance
-                Surface(
-                    color = EmeraldPrimary.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
+                // WhatsApp Guidance (shared, UI pack C2)
+                PostingToStatusGuidanceCard(
+                    is1080pAvailable = is1080pAvailable,
+                    availableText = "• Tap '1080p' to send via PC Companion for pure 1080p.
+• Tap '720p' to send to your own chat in HD.",
+                    cornerRadius = 16.dp,
+                    borderAlpha = 0.3f,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = EmeraldLight,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Posting to Status Without Quality Loss",
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldLight,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Text(
-                            text = if (is1080pAvailable) {
-                                "• Tap '1080p' to send via PC Companion for pure 1080p.\n• Tap '720p' to send to your own chat in HD."
-                            } else {
-                                "• Tap '720p' -> send to your own chat in HD -> forward to My Status."
-                            },
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
+                )
 
                 // Action Buttons: 1080p (PC) & 720p (Phone)
                 if (is1080pAvailable) {
