@@ -287,7 +287,24 @@ if [ "$VIDEO_PUSHED" = "1" ]; then
   # the 720x1280 walk frame). Wait for grid to render first.
   sleep 3
   shot 03b_picker_grid; dumpwin 03b_picker_grid
-  tap_frac 250 570
+  # Tap centre of first clickable video thumbnail from dump bounds
+  # (screen size reporting is unreliable on this emulator profile).
+  grab_dump
+  coords=$(python3 - <<'PYEOF'
+import re, sys
+xml = open('/tmp/dump.xml', encoding='utf-8', errors='ignore').read()
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    d = re.search(r'content-desc="([^"]*)"', tag)
+    if d and d.group(1).startswith('Video taken'):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+        if b:
+            print((int(b.group(1))+int(b.group(3)))//2, (int(b.group(2))+int(b.group(4)))//2)
+            sys.exit(0)
+sys.exit(1)
+PYEOF
+  )
+  if [ -n "$coords" ]; then adb shell input tap $coords; log "TAP thumbnail bounds centre -> $coords"; sleep 2; else log "MISS thumbnail node"; tap_frac 164 760; fi
   sleep 4
   grab_dump
   if grep -q "Trim Video" /tmp/dump.xml 2>/dev/null || grep -q "Split Time" /tmp/dump.xml 2>/dev/null; then
