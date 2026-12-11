@@ -43,11 +43,31 @@ data class DiscoveredCompanion(
  */
 class CompanionSendStillUploadingException(message: String) : Exception(message)
 
+/**
+ * One-shot answer from `GET /send-status/:jobId`, used when restoring a
+ * persisted pending send after process death: check whether the send
+ * landed before offering any retry, so a delivered video is never
+ * re-POSTed. Unlike polling, a single check distinguishes "companion
+ * unreachable" from a terminal answer.
+ */
+sealed interface CompanionSendStatusCheck {
+    data class Delivered(val message: String) : CompanionSendStatusCheck
+    data class Failed(val error: String) : CompanionSendStatusCheck
+    object Uploading : CompanionSendStatusCheck
+
+    /** 404: the companion has no such job (e.g. it restarted). */
+    object UnknownJob : CompanionSendStatusCheck
+
+    /** No usable answer: network error or unexpected response. */
+    object Unreachable : CompanionSendStatusCheck
+}
+
 object CompanionClient {
 
     private const val PREFS_NAME = "claristatus_companion_prefs"
     private const val KEY_SERVER_IP = "companion_server_ip"
     private const val KEY_PHONE_NUMBER = "companion_phone_number"
+    private const val KEY_SERVER_PORT = "companion_server_port"
     const val DEFAULT_IP = "192.168.1.5"
     const val DEFAULT_PORT = 3000
 
@@ -79,6 +99,21 @@ object CompanionClient {
 
     fun setServerIp(context: Context, ip: String) {
         getPrefs(context).edit().putString(KEY_SERVER_IP, ip.trim()).apply()
+    }
+
+    /**
+     * Last port discovery actually found the companion on (default
+     * [DEFAULT_PORT]). The subnet scan probes this port: UDP discovery
+     * carries the real port, but when UDP is blocked the scan is the
+     * fallback, and probing only 3000 would miss a companion that
+     * moved ports.
+     */
+    fun getServerPort(context: Context): Int {
+        return getPrefs(context).getInt(KEY_SERVER_PORT, DEFAULT_PORT)
+    }
+
+    fun setServerPort(context: Context, port: Int) {
+        getPrefs(context).edit().putInt(KEY_SERVER_PORT, port).apply()
     }
 
     fun getPhoneNumber(context: Context): String {
@@ -215,7 +250,7 @@ object CompanionClient {
     }
 
     /**
-     * Parallel HTTP subnet probe (sweeps port 3000 on active subnets).
+     * Parallel HTTP subnet probe (sweeps [port] on active subnets).
      * Especially effective on Mobile Hotspot and routers with AP isolation where UDP broadcast is blocked.
      */
     suspend fun scanSubnetForCompanion(port: Int = 3000): DiscoveredCompanion? = withContext(Dispatchers.IO) {
@@ -283,14 +318,25 @@ object CompanionClient {
     }
 
     /**
-     * Unified auto-finder: tries UDP broadcast first; falls back to parallel HTTP subnet probe.
+     * Unified auto-finder: tries UDP broadcast first; falls back to the
+     * parallel HTTP subnet probe. The probe sweeps the last discovered
+     * port (see [getServerPort]) with exactly the same bounds as the
+     * old :3000 sweep — same subnet range, batch size and timeouts —
+     * and a successful find, by either route, records the port for
+     * next time.
      */
-    suspend fun autoFindCompanion(): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+    suspend fun autoFindCompanion(context: Context): DiscoveredCompanion? = withContext(Dispatchers.IO) {
         val udpResult = discoverCompanionOnLan(timeoutMs = 1200)
-        if (udpResult != null) return@withContext udpResult
+        if (udpResult != null) {
+            setServerPort(context, udpResult.port)
+            return@withContext udpResult
+        }
 
-        val scanResult = scanSubnetForCompanion(port = 3000)
-        if (scanResult != null) return@withContext scanResult
+        val scanResult = scanSubnetForCompanion(port = getServerPort(context))
+        if (scanResult != null) {
+            setServerPort(context, scanResult.port)
+            return@withContext scanResult
+        }
 
         null
     }
@@ -379,6 +425,53 @@ object CompanionClient {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Single `GET /send-status/:jobId` check (no polling), for restore
+     * after process death. Never throws for network problems: they come
+     * back as [CompanionSendStatusCheck.Unreachable] so the caller can
+     * park the send in a status-unknown state instead of guessing.
+     */
+    suspend fun checkSendStatusOnce(
+        serverIp: String,
+        serverPort: Int = DEFAULT_PORT,
+        jobId: String
+    ): CompanionSendStatusCheck = withContext(Dispatchers.IO) {
+        try {
+            val encodedJobId = URLEncoder.encode(jobId, "UTF-8")
+            val url = "http://${serverIp.trim()}:$serverPort/send-status/$encodedJobId"
+            val request = Request.Builder().url(url).get().build()
+            pollClient.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    return@withContext CompanionSendStatusCheck.UnknownJob
+                }
+                if (!response.isSuccessful) {
+                    return@withContext CompanionSendStatusCheck.Unreachable
+                }
+                val json = try {
+                    JSONObject(response.body?.string().orEmpty())
+                } catch (_: Exception) {
+                    null
+                } ?: return@withContext CompanionSendStatusCheck.Unreachable
+                when (json.optString("status")) {
+                    "delivered" -> CompanionSendStatusCheck.Delivered(
+                        json.optString("message", "Video sent to WhatsApp!")
+                            .ifBlank { "Video sent to WhatsApp!" }
+                    )
+                    "failed" -> CompanionSendStatusCheck.Failed(
+                        json.optString("error", "WhatsApp upload failed on PC")
+                            .ifBlank { "WhatsApp upload failed on PC" }
+                    )
+                    "uploading" -> CompanionSendStatusCheck.Uploading
+                    else -> CompanionSendStatusCheck.Unreachable
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            CompanionSendStatusCheck.Unreachable
         }
     }
 

@@ -47,6 +47,8 @@ fun CompanionSendDialog(
     onToggleHotspotHelp: () -> Unit,
     onScanAgain: () -> Unit,
     onSend: () -> Unit,
+    onRetryInterrupted: () -> Unit = {},
+    onDiscardInterrupted: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val discoveredPc = state.discoveredPc
@@ -404,7 +406,52 @@ fun CompanionSendDialog(
                     }
                 }
 
-                Row(
+                if (state.interruptedSend) {
+                    // Restored after process death, outcome unknown:
+                    // explicit choice only — Retry re-checks status
+                    // before any fresh send, Discard drops the record.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            enabled = !state.isSending,
+                            colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)
+                        ) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(
+                            onClick = onDiscardInterrupted,
+                            enabled = !state.isSending,
+                            colors = ButtonDefaults.textButtonColors(contentColor = ErrorRed)
+                        ) {
+                            Text(stringResource(R.string.discard_send))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onRetryInterrupted,
+                            enabled = !state.isSending && phoneValidation.canSend,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = ObsidianBackground
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (state.isSending) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = ObsidianBackground,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(stringResource(R.string.retry_send), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically

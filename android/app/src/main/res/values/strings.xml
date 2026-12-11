@@ -113,4 +113,9 @@
     <string name="saved_percent">-%1$d%%</string>
     <string name="compressed">Compressed</string>
     <string name="guidance_single_1080p_available">• Tap \'1080p\' to send via PC Companion for pure 1080p.\n• Tap \'720p\' to send to your own chat in HD.</string>
+    <string name="send_interrupted_checking">The app was closed during the last send. Checking with the PC whether it arrived…</string>
+    <string name="send_interrupted_unknown">The last send was interrupted and its status is unknown. Check WhatsApp first — if the video did not arrive, tap Retry to send it again, or Discard to forget it.</string>
+    <string name="send_interrupted_discarded">Interrupted send discarded.</string>
+    <string name="retry_send">Retry Send</string>
+    <string name="discard_send">Discard</string>
 </resources>

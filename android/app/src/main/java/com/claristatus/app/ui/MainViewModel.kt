@@ -17,7 +17,12 @@ import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
+import com.claristatus.app.R
 import com.claristatus.app.domain.CompanionClient
+import com.claristatus.app.domain.CompanionSendStatusCheck
+import com.claristatus.app.domain.PendingCompanionSendStore
+import com.claristatus.app.domain.PendingSendRestore
+import com.claristatus.app.domain.PersistedPendingSend
 import com.claristatus.app.domain.CompanionSendStillUploadingException
 import com.claristatus.app.domain.DiscoveredCompanion
 import com.claristatus.app.domain.PhoneNumberValidator
@@ -402,10 +407,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private class PendingCompanionSend(
         val ip: String,
-        val port: Int
+        val port: Int,
+        val fileKey: String,
+        val filePath: String,
+        val phone: String,
+        val startedAtMs: Long
     ) {
         var jobId: String? = null
         var running: Boolean = false
+
+        // Restored from disk after process death and parked in the
+        // status-unknown state, awaiting explicit retry/discard.
+        var restoredInterrupted: Boolean = false
         val acceptedCallbacks = mutableListOf<() -> Unit>()
         val resultCallbacks = mutableListOf<(Result<String>) -> Unit>()
     }
@@ -443,16 +456,297 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var companionScanJob: Job? = null
 
+    init {
+        restorePersistedPendingSend()
+    }
+
     fun openCompanionSendDialog(file: File, initialIp: String, initialPhone: String) {
         // A send already in flight keeps its dialog; never replace its
         // state out from under the pending outcome.
         if (_companionSendUiState.value?.isSending == true) return
+        // A restored interrupted send for this part reopens in its
+        // status-unknown state (explicit retry/discard), not as a
+        // fresh send that could duplicate a delivered video.
+        val interrupted = synchronized(companionSendLock) {
+            pendingCompanionSends.values.firstOrNull {
+                it.restoredInterrupted && !it.running && it.filePath == file.absolutePath
+            }
+        }
+        if (interrupted != null) {
+            _companionSendUiState.value = CompanionSendUiState(
+                file = file,
+                serverIp = interrupted.ip,
+                phoneNumber = initialPhone.ifBlank { interrupted.phone },
+                isSearchingCompanion = false,
+                isError = true,
+                statusMessage = getApplication<Application>()
+                    .getString(R.string.send_interrupted_unknown),
+                interruptedSend = true
+            )
+            return
+        }
         _companionSendUiState.value = CompanionSendUiState(
             file = file,
             serverIp = initialIp,
             phoneNumber = initialPhone
         )
         triggerCompanionScan()
+    }
+
+    /**
+     * Process-death restore (PR 14). A persisted pending send is never
+     * re-POSTed automatically: with a jobId the companion is asked what
+     * happened first (delivered -> sent, failed -> failure, uploading
+     * -> resume polling, 404/unreachable -> status unknown); without
+     * one the outcome is unknowable. Unknown parks in a visible
+     * interrupted state with explicit retry/discard. Expired records
+     * (past the companion's 1h job TTL) are dropped.
+     */
+    private fun restorePersistedPendingSend() {
+        val app = getApplication<Application>()
+        val record = PendingCompanionSendStore.load(app) ?: return
+        when (PendingSendRestore.initial(record, System.currentTimeMillis())) {
+            PendingSendRestore.Initial.EXPIRED ->
+                PendingCompanionSendStore.clear(app)
+            PendingSendRestore.Initial.UNKNOWN_NO_JOB ->
+                showRestoredInterrupted(record, checking = false)
+            PendingSendRestore.Initial.CHECK_STATUS -> {
+                val entry = showRestoredInterrupted(record, checking = true)
+                viewModelScope.launch {
+                    val check = CompanionClient.checkSendStatusOnce(
+                        record.ip, record.port, record.jobId.orEmpty()
+                    )
+                    handleRestoreProbe(entry, record, check, explicitRetry = false)
+                }
+            }
+        }
+    }
+
+    private fun showRestoredInterrupted(
+        record: PersistedPendingSend,
+        checking: Boolean
+    ): PendingCompanionSend {
+        val app = getApplication<Application>()
+        val entry = PendingCompanionSend(
+            ip = record.ip,
+            port = record.port,
+            fileKey = record.fileKey,
+            filePath = record.filePath,
+            phone = record.phone,
+            startedAtMs = record.startedAtMs
+        ).apply {
+            jobId = record.jobId
+            restoredInterrupted = true
+        }
+        synchronized(companionSendLock) {
+            pendingCompanionSends[record.fileKey] = entry
+        }
+        _companionSendUiState.value = CompanionSendUiState(
+            file = File(record.filePath),
+            serverIp = record.ip,
+            phoneNumber = record.phone.ifBlank { CompanionClient.getPhoneNumber(app) },
+            isSending = checking,
+            isSearchingCompanion = false,
+            isError = !checking,
+            statusMessage = app.getString(
+                if (checking) R.string.send_interrupted_checking
+                else R.string.send_interrupted_unknown
+            ),
+            interruptedSend = !checking
+        )
+        return entry
+    }
+
+    private fun handleRestoreProbe(
+        entry: PendingCompanionSend,
+        record: PersistedPendingSend,
+        check: CompanionSendStatusCheck,
+        explicitRetry: Boolean,
+        retryContext: Context? = null
+    ) {
+        val app = getApplication<Application>()
+        when (PendingSendRestore.afterProbe(check)) {
+            PendingSendRestore.AfterProbe.MARK_SENT -> {
+                synchronized(companionSendLock) {
+                    if (pendingCompanionSends[record.fileKey] === entry) {
+                        pendingCompanionSends.remove(record.fileKey)
+                    }
+                    _companionSentFileKeys.value =
+                        _companionSentFileKeys.value + record.fileKey
+                }
+                clearPersistedPendingSend(record.fileKey)
+                updateCompanionSendUiStateFor(File(record.filePath)) {
+                    it.copy(
+                        isSending = false,
+                        isError = false,
+                        interruptedSend = false,
+                        statusMessage = (check as CompanionSendStatusCheck.Delivered).message
+                    )
+                }
+            }
+            PendingSendRestore.AfterProbe.MARK_FAILED -> {
+                synchronized(companionSendLock) {
+                    if (pendingCompanionSends[record.fileKey] === entry) {
+                        pendingCompanionSends.remove(record.fileKey)
+                    }
+                }
+                clearPersistedPendingSend(record.fileKey)
+                updateCompanionSendUiStateFor(File(record.filePath)) {
+                    it.copy(
+                        isSending = false,
+                        isError = true,
+                        interruptedSend = false,
+                        statusMessage = (check as CompanionSendStatusCheck.Failed).error
+                    )
+                }
+            }
+            PendingSendRestore.AfterProbe.RESUME_POLLING -> {
+                val jobId = record.jobId.orEmpty()
+                synchronized(companionSendLock) {
+                    entry.running = true
+                    entry.restoredInterrupted = false
+                    entry.resultCallbacks.add(dialogResultCallback(File(record.filePath)))
+                    updateCompanionSendInFlightLocked()
+                }
+                updateCompanionSendUiStateFor(File(record.filePath)) {
+                    it.copy(
+                        isSending = true,
+                        isError = false,
+                        interruptedSend = false,
+                        statusMessage = "PC received the video. Waiting for WhatsApp delivery..."
+                    )
+                }
+                launchPendingWork(entry, record.fileKey) {
+                    CompanionClient.pollCompanionSendStatus(entry.ip, entry.port, jobId)
+                }
+            }
+            PendingSendRestore.AfterProbe.UNKNOWN -> {
+                if (explicitRetry &&
+                    check is CompanionSendStatusCheck.UnknownJob &&
+                    retryContext != null
+                ) {
+                    // The companion has forgotten the job and the user
+                    // explicitly chose retry after the unknown-outcome
+                    // warning: only now may a fresh POST happen.
+                    clearInterruptedEntry(entry, record.fileKey)
+                    updateCompanionSendUiStateFor(File(record.filePath)) {
+                        it.copy(isSending = false, interruptedSend = false)
+                    }
+                    sendCompanionFromDialog(retryContext)
+                } else {
+                    // Unreachable (or not an explicit retry): stay parked.
+                    // Never POST on a guess.
+                    updateCompanionSendUiStateFor(File(record.filePath)) {
+                        it.copy(
+                            isSending = false,
+                            isError = true,
+                            interruptedSend = true,
+                            statusMessage = app.getString(R.string.send_interrupted_unknown)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun dialogResultCallback(file: File): (Result<String>) -> Unit = { result ->
+        updateCompanionSendUiStateFor(file) { current ->
+            result.fold(
+                onSuccess = { msg ->
+                    current.copy(isSending = false, isError = false, statusMessage = msg)
+                },
+                onFailure = { err ->
+                    current.copy(
+                        isSending = false,
+                        isError = true,
+                        statusMessage = err.message ?: "Failed to connect to PC Companion",
+                        showHotspotHelp = true
+                    )
+                }
+            )
+        }
+    }
+
+    private fun clearInterruptedEntry(entry: PendingCompanionSend, fileKey: String) {
+        synchronized(companionSendLock) {
+            if (pendingCompanionSends[fileKey] === entry) {
+                pendingCompanionSends.remove(fileKey)
+            }
+            entry.acceptedCallbacks.clear()
+            entry.resultCallbacks.clear()
+        }
+        clearPersistedPendingSend(fileKey)
+    }
+
+    private fun interruptedEntryFor(state: CompanionSendUiState): PendingCompanionSend? =
+        synchronized(companionSendLock) {
+            pendingCompanionSends.values.firstOrNull {
+                it.restoredInterrupted && !it.running &&
+                    it.filePath == state.file.absolutePath
+            }
+        }
+
+    /**
+     * Explicit user retry of an interrupted send. With a jobId, status
+     * is re-checked first: delivered/failed/uploading resolve without
+     * a POST, 404 (companion forgot the job) allows the fresh send the
+     * user just asked for, and unreachable stays parked — no POST on a
+     * guess. Without a jobId, the tap itself is the explicit choice
+     * after the unknown-outcome warning, so it sends fresh.
+     */
+    fun retryInterruptedSend(context: Context) {
+        val state = _companionSendUiState.value ?: return
+        if (!state.interruptedSend || state.isSending) return
+        if (!PhoneNumberValidator.validate(state.phoneNumber).canSend) return
+        val entry = interruptedEntryFor(state) ?: run {
+            updateCompanionSendUiState { it.copy(interruptedSend = false) }
+            sendCompanionFromDialog(context)
+            return
+        }
+        val record = PersistedPendingSend(
+            fileKey = entry.fileKey,
+            filePath = entry.filePath,
+            ip = entry.ip,
+            port = entry.port,
+            jobId = entry.jobId,
+            phone = entry.phone,
+            startedAtMs = entry.startedAtMs
+        )
+        if (entry.jobId.isNullOrBlank()) {
+            clearInterruptedEntry(entry, entry.fileKey)
+            updateCompanionSendUiState { it.copy(interruptedSend = false) }
+            sendCompanionFromDialog(context)
+            return
+        }
+        updateCompanionSendUiState {
+            it.copy(
+                isSending = true,
+                isError = false,
+                statusMessage = getApplication<Application>()
+                    .getString(R.string.send_interrupted_checking)
+            )
+        }
+        viewModelScope.launch {
+            val check = CompanionClient.checkSendStatusOnce(
+                entry.ip, entry.port, entry.jobId.orEmpty()
+            )
+            handleRestoreProbe(entry, record, check, explicitRetry = true, retryContext = context)
+        }
+    }
+
+    /** Explicit user discard: record and entry go, dialog stays usable. */
+    fun discardInterruptedSend() {
+        val state = _companionSendUiState.value ?: return
+        if (!state.interruptedSend || state.isSending) return
+        interruptedEntryFor(state)?.let { clearInterruptedEntry(it, it.fileKey) }
+        updateCompanionSendUiState {
+            it.copy(
+                interruptedSend = false,
+                isError = false,
+                statusMessage = getApplication<Application>()
+                    .getString(R.string.send_interrupted_discarded)
+            )
+        }
     }
 
     fun dismissCompanionSendDialog() {
@@ -500,7 +794,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         companionScanJob?.cancel()
         companionScanJob = viewModelScope.launch {
-            val found = CompanionClient.autoFindCompanion()
+            val found = CompanionClient.autoFindCompanion(getApplication<Application>())
             // The dialog may have been dismissed (or reopened for another
             // part) while scanning; only the still-open dialog for the
             // same file takes the result.
@@ -615,6 +909,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val fileKey = companionFileKey(file)
 
         var entryToStart: PendingCompanionSend? = null
+        var isNewEntry = false
         var resumeJobId: String? = null
         var alreadyAccepted = false
         var rejectMessage: String? = null
@@ -660,11 +955,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     existing.acceptedCallbacks.clear()
                     existing.resultCallbacks.clear()
                     pendingCompanionSends.remove(fileKey)
+                    clearPersistedPendingSend(fileKey)
                     rejectMessage = "The previous send's outcome is unknown. Check WhatsApp first — if the video didn't arrive, tap Send again to send it fresh."
                 }
                 else -> {
-                    val entry = PendingCompanionSend(ip.trim(), port)
+                    val entry = PendingCompanionSend(
+                        ip = ip.trim(),
+                        port = port,
+                        fileKey = fileKey,
+                        filePath = file.absolutePath,
+                        phone = phone,
+                        startedAtMs = System.currentTimeMillis()
+                    )
                     entry.running = true
+                    isNewEntry = true
                     entry.acceptedCallbacks.add(onAccepted)
                     entry.resultCallbacks.add(onResult)
                     pendingCompanionSends[fileKey] = entry
@@ -682,8 +986,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val entry = entryToStart ?: return
         val jobIdToResume = resumeJobId
-        viewModelScope.launch {
-            val result = try {
+        if (isNewEntry) {
+            // Persist before the POST: if the process dies mid-send, the
+            // record (jobId filled in on accept) is what restore checks
+            // instead of blindly re-sending.
+            persistPendingSend(entry)
+        }
+        launchPendingWork(entry, fileKey) {
+            try {
                 if (jobIdToResume != null) {
                     CompanionClient.pollCompanionSendStatus(entry.ip, entry.port, jobIdToResume)
                 } else {
@@ -698,6 +1008,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         onJobAccepted = { jobId ->
                             val callbacks = synchronized(companionSendLock) {
                                 entry.jobId = jobId
+                                persistPendingSend(entry)
                                 val pending = entry.acceptedCallbacks.toList()
                                 entry.acceptedCallbacks.clear()
                                 pending
@@ -711,26 +1022,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
+                // Entry and its persisted record stay: the outcome is
+                // unknown, and restore/escape-hatch logic owns it now.
                 synchronized(companionSendLock) {
                     entry.running = false
                     updateCompanionSendInFlightLocked()
                 }
                 throw e
             }
+        }
+    }
 
+    /**
+     * Runs [work] (a fresh POST+poll, or a resumed poll) for [entry]
+     * and applies the shared terminal handling: delivered marks the
+     * part sent (C3); terminal outcomes clear the entry and its
+     * persisted record; a still-uploading timeout keeps both, jobId
+     * included, for resume-without-re-POST.
+     */
+    private fun launchPendingWork(
+        entry: PendingCompanionSend,
+        fileKey: String,
+        work: suspend () -> Result<String>
+    ) {
+        viewModelScope.launch {
+            val result = work()
             val callbacks = synchronized(companionSendLock) {
                 entry.running = false
                 if (result.isSuccess) {
                     _companionSentFileKeys.value = _companionSentFileKeys.value + fileKey
                 }
-                // Terminal outcomes (delivered, failed, 404, pre-accept
-                // errors) clear the pending entry so a deliberate manual
-                // resend stays possible. A still-uploading timeout keeps
-                // it, jobId included, for resume-without-re-POST.
                 if (result.exceptionOrNull() !is CompanionSendStillUploadingException &&
                     pendingCompanionSends[fileKey] === entry
                 ) {
                     pendingCompanionSends.remove(fileKey)
+                    clearPersistedPendingSend(fileKey)
                 }
                 val pending = entry.resultCallbacks.toList()
                 entry.resultCallbacks.clear()
@@ -739,6 +1065,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pending
             }
             callbacks.forEach { it(result) }
+        }
+    }
+
+    private fun persistPendingSend(entry: PendingCompanionSend) {
+        PendingCompanionSendStore.save(
+            getApplication<Application>(),
+            PersistedPendingSend(
+                fileKey = entry.fileKey,
+                filePath = entry.filePath,
+                ip = entry.ip,
+                port = entry.port,
+                jobId = entry.jobId,
+                phone = entry.phone,
+                startedAtMs = entry.startedAtMs
+            )
+        )
+    }
+
+    /** Clears the persisted record only if it is [fileKey]'s. */
+    private fun clearPersistedPendingSend(fileKey: String) {
+        val app = getApplication<Application>()
+        if (PendingCompanionSendStore.load(app)?.fileKey == fileKey) {
+            PendingCompanionSendStore.clear(app)
         }
     }
 
@@ -771,8 +1120,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 /**
  * Everything the companion send dialog renders (UI pack B1). Owned by
  * [MainViewModel] so it survives activity recreation; the dialog itself
- * is stateless. Process-death persistence is deliberately not included —
- * that stays the queued follow-up from PR 5.
+ * is stateless. A send interrupted by process death restores into
+ * [interruptedSend] (PR 14) instead of re-sending blindly.
  */
 data class CompanionSendUiState(
     val file: File,
@@ -791,5 +1140,8 @@ data class CompanionSendUiState(
     val isSearchingCompanion: Boolean = true,
     val discoveredPc: DiscoveredCompanion? = null,
     val showManualIp: Boolean = false,
-    val showHotspotHelp: Boolean = false
+    val showHotspotHelp: Boolean = false,
+    // Restored after process death with unknown outcome: the dialog
+    // offers explicit Retry/Discard instead of the normal Send.
+    val interruptedSend: Boolean = false
 )
