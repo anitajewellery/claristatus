@@ -502,6 +502,15 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                     },
+                                    onPostPartViaRust = { segment ->
+                                        segment.outputFile?.let { file ->
+                                            val (w, h) = com.claristatus.app.domain.TargetConfigResolver
+                                                .calculateTargetDimensions(0, 0, state.preset.maxEdge)
+                                            rustPostParts = listOf(
+                                                RustPostPart(file, segment.trimRange.durationMs, w, h)
+                                            )
+                                        }
+                                    },
                                     onDone = { viewModel.reset() }
                                 )
                             }
