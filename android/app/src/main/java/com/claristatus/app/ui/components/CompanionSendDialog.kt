@@ -14,68 +14,37 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.claristatus.app.domain.CompanionClient
-import com.claristatus.app.domain.DiscoveredCompanion
+import com.claristatus.app.ui.CompanionSendUiState
 import com.claristatus.app.ui.theme.*
-import kotlinx.coroutines.launch
-import java.io.File
 
+/**
+ * Stateless (UI pack B1): all state lives in the ViewModel's
+ * [CompanionSendUiState], so rotating mid-send recreates this dialog
+ * onto the in-flight send instead of losing it.
+ */
 @Composable
 fun CompanionSendDialog(
-    file: File,
-    initialIp: String,
-    initialPhone: String,
-    onSend: (ip: String, phone: String, port: Int, onAccepted: () -> Unit, onResult: (Result<String>) -> Unit) -> Unit,
+    state: CompanionSendUiState,
+    onServerIpChange: (String) -> Unit,
+    onPhoneNumberChange: (String) -> Unit,
+    onToggleManualIp: () -> Unit,
+    onToggleHotspotHelp: () -> Unit,
+    onScanAgain: () -> Unit,
+    onSend: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val discoveredPc = state.discoveredPc
+    val statusMessage = state.statusMessage
 
-    var serverIp by remember { mutableStateOf(initialIp) }
-    var phoneNumber by remember { mutableStateOf(initialPhone) }
-    var isSending by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-    var isError by remember { mutableStateOf(false) }
-
-    var isSearchingCompanion by remember { mutableStateOf(true) }
-    var discoveredPc by remember { mutableStateOf<DiscoveredCompanion?>(null) }
-    var showManualIp by remember { mutableStateOf(false) }
-    var showHotspotHelp by remember { mutableStateOf(false) }
-
-    fun triggerScan() {
-        coroutineScope.launch {
-            isSearchingCompanion = true
-            isError = false
-            statusMessage = null
-            val found = CompanionClient.autoFindCompanion()
-            isSearchingCompanion = false
-            if (found != null) {
-                discoveredPc = found
-                serverIp = found.ip
-                // Auto-fill phone if companion has one registered and field is blank
-                if (phoneNumber.isBlank()) {
-                    CompanionClient.checkCompanionStatus(context, found.ip, found.port).getOrNull()?.defaultPhone?.let {
-                        if (it.isNotBlank()) phoneNumber = it
-                    }
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        triggerScan()
-    }
-
-    Dialog(onDismissRequest = { if (!isSending) onDismiss() }) {
+    Dialog(onDismissRequest = { if (!state.isSending) onDismiss() }) {
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = ObsidianSurface,
@@ -148,9 +117,9 @@ fun CompanionSendDialog(
                                 )
                             }
                             IconButton(
-                                onClick = { triggerScan() },
+                                onClick = onScanAgain,
                                 modifier = Modifier.size(28.dp),
-                                enabled = !isSending && !isSearchingCompanion
+                                enabled = !state.isSending && !state.isSearchingCompanion
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
@@ -161,7 +130,7 @@ fun CompanionSendDialog(
                             }
                         }
                     }
-                } else if (isSearchingCompanion) {
+                } else if (state.isSearchingCompanion) {
                     Surface(
                         color = ObsidianCard,
                         shape = RoundedCornerShape(12.dp),
@@ -215,8 +184,8 @@ fun CompanionSendDialog(
                                 )
                             }
                             TextButton(
-                                onClick = { triggerScan() },
-                                enabled = !isSending,
+                                onClick = onScanAgain,
+                                enabled = !state.isSending,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Row(
@@ -238,8 +207,8 @@ fun CompanionSendDialog(
 
                 // Phone Number Field
                 OutlinedTextField(
-                    value = phoneNumber,
-                    onValueChange = { phoneNumber = it },
+                    value = state.phoneNumber,
+                    onValueChange = onPhoneNumberChange,
                     label = { Text("Your WhatsApp Number (with country code)") },
                     placeholder = { Text("e.g. 919876543210") },
                     singleLine = true,
@@ -258,11 +227,11 @@ fun CompanionSendDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showManualIp = !showManualIp },
+                            .clickable { onToggleManualIp() },
                         horizontalArrangement = Arrangement.End
                     ) {
                         Text(
-                            text = if (showManualIp) "Hide Manual IP" else "⚙️ Change IP manually",
+                            text = if (state.showManualIp) "Hide Manual IP" else "⚙️ Change IP manually",
                             color = TextSecondary,
                             fontSize = 11.sp
                         )
@@ -270,10 +239,10 @@ fun CompanionSendDialog(
                 }
 
                 // PC IP Field (shown if no discovery or toggled manually)
-                AnimatedVisibility(visible = discoveredPc == null || showManualIp) {
+                AnimatedVisibility(visible = discoveredPc == null || state.showManualIp) {
                     OutlinedTextField(
-                        value = serverIp,
-                        onValueChange = { serverIp = it },
+                        value = state.serverIp,
+                        onValueChange = onServerIpChange,
                         label = { Text("PC Local IP (Wi-Fi or Hotspot)") },
                         placeholder = { Text("e.g. 192.168.43.2 or 192.168.1.5") },
                         singleLine = true,
@@ -292,11 +261,11 @@ fun CompanionSendDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showHotspotHelp = !showHotspotHelp },
+                        .clickable { onToggleHotspotHelp() },
                     horizontalArrangement = Arrangement.End
                 ) {
                     Text(
-                        text = if (showHotspotHelp) "▲ Hide Hotspot Guide" else "💡 Router blocking? Use Mobile Hotspot",
+                        text = if (state.showHotspotHelp) "▲ Hide Hotspot Guide" else "💡 Router blocking? Use Mobile Hotspot",
                         color = EmeraldPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
@@ -304,7 +273,7 @@ fun CompanionSendDialog(
                 }
 
                 // 2. Mobile Hotspot Assistance Card (shown if toggled or on connection error)
-                AnimatedVisibility(visible = showHotspotHelp || (isError && (statusMessage?.contains("connect", ignoreCase = true) == true || statusMessage?.contains("fail", ignoreCase = true) == true))) {
+                AnimatedVisibility(visible = state.showHotspotHelp || (state.isError && (statusMessage?.contains("connect", ignoreCase = true) == true || statusMessage?.contains("fail", ignoreCase = true) == true))) {
                     Surface(
                         color = ObsidianCard,
                         shape = RoundedCornerShape(12.dp),
@@ -342,13 +311,13 @@ fun CompanionSendDialog(
 
                 if (statusMessage != null) {
                     Surface(
-                        color = if (isError) ErrorRed.copy(alpha = 0.15f) else SuccessGreen.copy(alpha = 0.15f),
+                        color = if (state.isError) ErrorRed.copy(alpha = 0.15f) else SuccessGreen.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = statusMessage.orEmpty(),
-                            color = if (isError) ErrorRed else SuccessGreen,
+                            color = if (state.isError) ErrorRed else SuccessGreen,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(10.dp)
                         )
@@ -362,7 +331,7 @@ fun CompanionSendDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        enabled = !isSending,
+                        enabled = !state.isSending,
                         colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)
                     ) {
                         Text("Cancel")
@@ -371,49 +340,15 @@ fun CompanionSendDialog(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
-                        onClick = {
-                            isSending = true
-                            isError = false
-                            statusMessage = "Uploading 1080p video to PC..."
-                            // Use the discovered port only while the IP is
-                            // still the discovered PC; a hand-typed IP has
-                            // no known port, so it uses the default.
-                            val sendPort = discoveredPc
-                                ?.takeIf { it.ip == serverIp.trim() }
-                                ?.port ?: CompanionClient.DEFAULT_PORT
-                            onSend(
-                                serverIp,
-                                phoneNumber,
-                                sendPort,
-                                {
-                                    // 202 accepted is not delivered: keep the
-                                    // waiting state until polling resolves.
-                                    isError = false
-                                    statusMessage = "PC received the video. Waiting for WhatsApp delivery..."
-                                }
-                            ) { result ->
-                                isSending = false
-                                result.fold(
-                                    onSuccess = { msg ->
-                                        isError = false
-                                        statusMessage = msg
-                                    },
-                                    onFailure = { err ->
-                                        isError = true
-                                        statusMessage = err.message ?: "Failed to connect to PC Companion"
-                                        showHotspotHelp = true
-                                    }
-                                )
-                            }
-                        },
-                        enabled = !isSending && phoneNumber.isNotBlank(),
+                        onClick = onSend,
+                        enabled = !state.isSending && state.phoneNumber.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
                             contentColor = ObsidianBackground
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        if (isSending) {
+                        if (state.isSending) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 color = ObsidianBackground,

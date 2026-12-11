@@ -19,6 +19,7 @@ import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
 import com.claristatus.app.domain.CompanionClient
 import com.claristatus.app.domain.CompanionSendStillUploadingException
+import com.claristatus.app.domain.DiscoveredCompanion
 import com.claristatus.app.domain.ShareManager
 import com.claristatus.app.domain.TargetConfigResolver
 import com.claristatus.app.domain.ThumbnailExtractor
@@ -414,10 +415,158 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pendingCompanionSends = mutableMapOf<String, PendingCompanionSend>()
 
     // True while a companion send/poll is running, so the activity can
-    // guard Back during a send (UI pack A4). The send dialog's own state
-    // stays local for now; moving it here is pack B1.
+    // guard Back during a send (UI pack A4).
     private val _isCompanionSendInFlight = MutableStateFlow(false)
     val isCompanionSendInFlight: StateFlow<Boolean> = _isCompanionSendInFlight.asStateFlow()
+
+    // Companion send dialog state (UI pack B1). Held here, not in the
+    // dialog's remember, so rotation mid-send recreates the dialog onto
+    // the same state — in-flight status, fields, discovery — and the
+    // send's outcome lands on this flow even if it arrives while the
+    // activity is being recreated. Null means the dialog is closed.
+    private val _companionSendUiState = MutableStateFlow<CompanionSendUiState?>(null)
+    val companionSendUiState: StateFlow<CompanionSendUiState?> = _companionSendUiState.asStateFlow()
+
+    private var companionScanJob: Job? = null
+
+    fun openCompanionSendDialog(file: File, initialIp: String, initialPhone: String) {
+        // A send already in flight keeps its dialog; never replace its
+        // state out from under the pending outcome.
+        if (_companionSendUiState.value?.isSending == true) return
+        _companionSendUiState.value = CompanionSendUiState(
+            file = file,
+            serverIp = initialIp,
+            phoneNumber = initialPhone
+        )
+        triggerCompanionScan()
+    }
+
+    fun dismissCompanionSendDialog() {
+        // Same rule the dialog always had: no dismissing mid-send.
+        if (_companionSendUiState.value?.isSending == true) return
+        companionScanJob?.cancel()
+        _companionSendUiState.value = null
+    }
+
+    fun onCompanionServerIpChanged(ip: String) {
+        updateCompanionSendUiState { it.copy(serverIp = ip) }
+    }
+
+    fun onCompanionPhoneNumberChanged(phone: String) {
+        updateCompanionSendUiState { it.copy(phoneNumber = phone) }
+    }
+
+    fun toggleCompanionManualIp() {
+        updateCompanionSendUiState { it.copy(showManualIp = !it.showManualIp) }
+    }
+
+    fun toggleCompanionHotspotHelp() {
+        updateCompanionSendUiState { it.copy(showHotspotHelp = !it.showHotspotHelp) }
+    }
+
+    private fun updateCompanionSendUiState(transform: (CompanionSendUiState) -> CompanionSendUiState) {
+        _companionSendUiState.value = _companionSendUiState.value?.let(transform)
+    }
+
+    /** Applies [transform] only if the dialog still shows [file]. */
+    private fun updateCompanionSendUiStateFor(file: File, transform: (CompanionSendUiState) -> CompanionSendUiState) {
+        val current = _companionSendUiState.value ?: return
+        if (current.file == file) {
+            _companionSendUiState.value = transform(current)
+        }
+    }
+
+    fun triggerCompanionScan() {
+        val openState = _companionSendUiState.value ?: return
+        if (openState.isSending) return
+        updateCompanionSendUiState {
+            it.copy(isSearchingCompanion = true, isError = false, statusMessage = null)
+        }
+        companionScanJob?.cancel()
+        companionScanJob = viewModelScope.launch {
+            val found = CompanionClient.autoFindCompanion()
+            // The dialog may have been dismissed (or reopened for another
+            // part) while scanning; only the still-open dialog for the
+            // same file takes the result.
+            if (_companionSendUiState.value?.file != openState.file) return@launch
+            if (found == null) {
+                updateCompanionSendUiStateFor(openState.file) {
+                    it.copy(isSearchingCompanion = false)
+                }
+                return@launch
+            }
+            updateCompanionSendUiStateFor(openState.file) {
+                it.copy(isSearchingCompanion = false, discoveredPc = found, serverIp = found.ip)
+            }
+            // Auto-fill phone if companion has one registered and field is blank
+            if (_companionSendUiState.value?.phoneNumber.isNullOrBlank()) {
+                CompanionClient.checkCompanionStatus(getApplication<Application>(), found.ip, found.port)
+                    .getOrNull()?.defaultPhone?.let { registeredPhone ->
+                        if (registeredPhone.isNotBlank()) {
+                            updateCompanionSendUiStateFor(openState.file) { current ->
+                                if (current.phoneNumber.isBlank()) {
+                                    current.copy(phoneNumber = registeredPhone)
+                                } else {
+                                    current
+                                }
+                            }
+                        }
+                    }
+            }
+        }
+    }
+
+    fun sendCompanionFromDialog(context: Context) {
+        val state = _companionSendUiState.value ?: return
+        if (state.isSending || state.phoneNumber.isBlank()) return
+        updateCompanionSendUiState {
+            it.copy(
+                isSending = true,
+                isError = false,
+                statusMessage = "Uploading 1080p video to PC..."
+            )
+        }
+        // Use the discovered port only while the IP is still the
+        // discovered PC; a hand-typed IP has no known port, so it uses
+        // the default.
+        val sendPort = state.discoveredPc
+            ?.takeIf { it.ip == state.serverIp.trim() }
+            ?.port ?: CompanionClient.DEFAULT_PORT
+        sendViaCompanion(
+            context = context,
+            file = state.file,
+            ip = state.serverIp,
+            phone = state.phoneNumber,
+            port = sendPort,
+            onAccepted = {
+                // 202 accepted is not delivered: keep the waiting state
+                // until polling resolves.
+                updateCompanionSendUiStateFor(state.file) {
+                    it.copy(
+                        isError = false,
+                        statusMessage = "PC received the video. Waiting for WhatsApp delivery..."
+                    )
+                }
+            },
+            onResult = { result ->
+                updateCompanionSendUiStateFor(state.file) { current ->
+                    result.fold(
+                        onSuccess = { msg ->
+                            current.copy(isSending = false, isError = false, statusMessage = msg)
+                        },
+                        onFailure = { err ->
+                            current.copy(
+                                isSending = false,
+                                isError = true,
+                                statusMessage = err.message ?: "Failed to connect to PC Companion",
+                                showHotspotHelp = true
+                            )
+                        }
+                    )
+                }
+            }
+        )
+    }
 
     /** Caller must hold [companionSendLock]. */
     private fun updateCompanionSendInFlightLocked() {
@@ -580,5 +729,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _durationError.value = null
         _metadataError.value = null
         _showTrimEditor.value = false
+        companionScanJob?.cancel()
+        _companionSendUiState.value = null
     }
 }
+
+/**
+ * Everything the companion send dialog renders (UI pack B1). Owned by
+ * [MainViewModel] so it survives activity recreation; the dialog itself
+ * is stateless. Process-death persistence is deliberately not included —
+ * that stays the queued follow-up from PR 5.
+ */
+data class CompanionSendUiState(
+    val file: File,
+    val serverIp: String,
+    val phoneNumber: String,
+    val isSending: Boolean = false,
+    val statusMessage: String? = null,
+    val isError: Boolean = false,
+    val isSearchingCompanion: Boolean = true,
+    val discoveredPc: DiscoveredCompanion? = null,
+    val showManualIp: Boolean = false,
+    val showHotspotHelp: Boolean = false
+)

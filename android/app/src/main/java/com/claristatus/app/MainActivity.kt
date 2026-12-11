@@ -16,8 +16,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 val metadataError by viewModel.metadataError.collectAsState()
                 val showTrimEditor by viewModel.showTrimEditor.collectAsState()
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
+                val companionSendUiState by viewModel.companionSendUiState.collectAsState()
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
@@ -371,7 +374,12 @@ class MainActivity : ComponentActivity() {
                                         .padding(vertical = 16.dp)
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(18.dp),
+                                        // Scrollable (UI pack B2): the fixed
+                                        // preview + slider + Done clipped
+                                        // on short/landscape screens.
+                                        modifier = Modifier
+                                            .padding(18.dp)
+                                            .verticalScroll(rememberScrollState()),
                                         verticalArrangement = Arrangement.spacedBy(14.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
@@ -453,30 +461,30 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             is TranscodeState.BatchSuccess -> {
-                                val savedIp = com.claristatus.app.domain.CompanionClient.getServerIp(context)
-                                val savedPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
                                 BatchExportSuccessDialog(
                                     batchState = state,
-                                    defaultServerIp = savedIp,
-                                    defaultPhoneNumber = savedPhone,
                                     onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onSendSingleViaCompanion = { file, ip, phone, port, onAccepted, onResult ->
-                                        viewModel.sendViaCompanion(context, file, ip, phone, port, onAccepted, onResult)
+                                    onSendViaCompanion = { file ->
+                                        viewModel.openCompanionSendDialog(
+                                            file = file,
+                                            initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
+                                            initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
+                                        )
                                     },
                                     onDone = { viewModel.reset() }
                                 )
                             }
                             is TranscodeState.Success -> {
-                                val savedIp = com.claristatus.app.domain.CompanionClient.getServerIp(context)
-                                val savedPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
                                 ExportSuccessDialog(
                                     successState = state,
                                     originalSizeBytes = metadata?.fileSizeBytes ?: 0L,
-                                    defaultServerIp = savedIp,
-                                    defaultPhoneNumber = savedPhone,
                                     onShare = { viewModel.shareSinglePart(context, state.outputFile) },
-                                    onSendViaCompanion = { ip, phone, port, onAccepted, onResult ->
-                                        viewModel.sendViaCompanion(context, state.outputFile, ip, phone, port, onAccepted, onResult)
+                                    onSendViaCompanion = {
+                                        viewModel.openCompanionSendDialog(
+                                            file = state.outputFile,
+                                            initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
+                                            initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
+                                        )
                                     },
                                     onDone = { viewModel.reset() }
                                 )
@@ -520,6 +528,23 @@ class MainActivity : ComponentActivity() {
                             else -> { /* Idle or Cancelled */ }
                         }
                     }
+                }
+
+                // Companion send dialog (UI pack B1): rendered from
+                // ViewModel state, not from the success dialogs, so
+                // rotation mid-send recreates it onto the in-flight
+                // send with its outcome still to come.
+                companionSendUiState?.let { sendState ->
+                    CompanionSendDialog(
+                        state = sendState,
+                        onServerIpChange = { viewModel.onCompanionServerIpChanged(it) },
+                        onPhoneNumberChange = { viewModel.onCompanionPhoneNumberChanged(it) },
+                        onToggleManualIp = { viewModel.toggleCompanionManualIp() },
+                        onToggleHotspotHelp = { viewModel.toggleCompanionHotspotHelp() },
+                        onScanAgain = { viewModel.triggerCompanionScan() },
+                        onSend = { viewModel.sendCompanionFromDialog(context) },
+                        onDismiss = { viewModel.dismissCompanionSendDialog() }
+                    )
                 }
             }
         }
