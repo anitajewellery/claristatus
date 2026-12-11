@@ -249,7 +249,7 @@ fun BatchExportSuccessDialog(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp)
                                     .padding(bottom = 10.dp)
-                                    .height(40.dp),
+                                    .height(48.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = EmeraldPrimary,
