@@ -83,6 +83,13 @@ class MainActivity : ComponentActivity() {
                 val durationError by viewModel.durationError.collectAsState()
                 val metadataError by viewModel.metadataError.collectAsState()
                 val showTrimEditor by viewModel.showTrimEditor.collectAsState()
+                val showEditStep by viewModel.showEditStep.collectAsState()
+                val editSettings by viewModel.editSettings.collectAsState()
+                val isEdited by viewModel.isEdited.collectAsState()
+                val editExportProgress by viewModel.editExportProgress.collectAsState()
+                val editError by viewModel.editError.collectAsState()
+                val editSourceUri by viewModel.editSourceUri.collectAsState()
+                val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
                 val companionSendUiState by viewModel.companionSendUiState.collectAsState()
                 val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
@@ -351,6 +358,8 @@ class MainActivity : ComponentActivity() {
                                     onToggleRotationAngle = { viewModel.toggleRotationAngle() },
                                     onToggleRotationIntro = { enabled -> viewModel.setAddRotationIntro(enabled) },
                                     onToggleTrimEditor = { viewModel.toggleTrimEditor(true) },
+                                    onOpenEditStep = { viewModel.toggleEditStep(true) },
+                                    editSummary = if (isEdited) editSettings.summary() else "",
                                     onCompress = {
                                         viewModel.startBatchCompression(context)
                                     },
@@ -464,6 +473,25 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+
+                        // Optional edit step (text / speed / filter)
+                        // before conversion. Skipping it keeps the
+                        // quick convert + post path exactly as before.
+                        if (showEditStep && editSourceUri != null) {
+                            EditStepDialog(
+                                previewUri = editSourceUri!!,
+                                previewTrimRange = editSourceTrimRange,
+                                settings = editSettings,
+                                isEdited = isEdited,
+                                exportProgress = editExportProgress,
+                                errorMessage = editError,
+                                onSettingsChange = { viewModel.updateEditSettings(it) },
+                                onApply = { viewModel.applyEdit() },
+                                onRemoveEdit = { viewModel.removeEdit() },
+                                onCancelExport = { viewModel.cancelEditExport() },
+                                onDismiss = { viewModel.toggleEditStep(false) }
+                            )
                         }
 
                         // Transcode States Dialogs
