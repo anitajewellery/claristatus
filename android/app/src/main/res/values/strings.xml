@@ -118,6 +118,9 @@
     <string name="send_interrupted_checking">The app was closed during the last send. Checking with the PC whether it arrived…</string>
     <string name="send_interrupted_unknown">The last send was interrupted and its status is unknown. Check WhatsApp first — if the video did not arrive, tap Retry to send it again, or Discard to forget it.</string>
     <string name="send_interrupted_discarded">Interrupted send discarded.</string>
+    <string name="faststart_warning">This video is ready to send, but its streaming index could not be moved to the front. It may not start playing progressively on WhatsApp.</string>
+    <string name="faststart_warning_batch">Some parts are ready to send, but their streaming index could not be moved to the front. They may not start playing progressively on WhatsApp.</string>
+    <string name="faststart_warning_part">May not play progressively</string>
     <string name="retry_send">Retry Send</string>
     <string name="discard_send">Discard</string>
 </resources>

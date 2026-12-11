@@ -39,6 +39,17 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /**
+ * One finished transcode. [hasFastStartWarning] means Mp4FastStart
+ * could not move the moov atom to the front: the file is still a
+ * valid, sendable video, but it may not start playing progressively.
+ * It is a warning, never a failure.
+ */
+data class TranscodeOutcome(
+    val outputFile: File,
+    val hasFastStartWarning: Boolean
+)
+
+/**
  * Clean-room, 100% offline video transcoding engine powered by AndroidX Media3 Transformer.
  * Uses device hardware MediaCodec for fast, battery-efficient H.264 encoding with WhatsApp Status optimizations.
  */
@@ -62,7 +73,7 @@ class Media3VideoTranscoder(private val context: Context) {
         rotationAngle: RotationAngle = RotationAngle.CLOCKWISE_90,
         hasIntroAnimation: Boolean = false,
         onProgress: (Int) -> Unit = {}
-    ): Result<File> = withContext(Dispatchers.Main) {
+    ): Result<TranscodeOutcome> = withContext(Dispatchers.Main) {
         cancelCurrentJob()
 
         if (outputFile.exists()) {
@@ -153,12 +164,24 @@ class Media3VideoTranscoder(private val context: Context) {
                         stopProgressPolling()
                         activeTransformer = null
 
-                        // Faststart post-processing: moves moov atom to the front for WhatsApp Status fast-pass
+                        // Faststart post-processing: moves moov atom to
+                        // the front for WhatsApp Status fast-pass. A
+                        // failure is non-blocking (Jarvis's guardrail):
+                        // the export still succeeds and the video still
+                        // sends; the warning is threaded to the UI so
+                        // the user knows it may not stream progressively.
                         val fastStartSuccess = Mp4FastStart.process(outputFile)
                         Log.i("ClariStatus", "Mp4FastStart result: $fastStartSuccess, final size: ${outputFile.length()} bytes")
 
                         if (continuation.isActive) {
-                            continuation.resume(Result.success(outputFile))
+                            continuation.resume(
+                                Result.success(
+                                    TranscodeOutcome(
+                                        outputFile = outputFile,
+                                        hasFastStartWarning = !fastStartSuccess
+                                    )
+                                )
+                            )
                         }
                     }
 

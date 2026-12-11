@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -112,6 +113,36 @@ fun BatchExportSuccessDialog(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 )
 
+                // Non-blocking faststart warning: affected parts are
+                // still ready to send, they just may not stream
+                // progressively.
+                if (batchState.completedParts.any { it.hasFastStartWarning }) {
+                    Surface(
+                        color = WarningYellow.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, WarningYellow.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = WarningYellow,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.faststart_warning_batch),
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
                 // List of parts with individual 1080p (if <=30s) and 720p buttons
                 LazyColumn(
                     modifier = Modifier
@@ -149,6 +180,13 @@ fun BatchExportSuccessDialog(
                                         color = TextSecondary,
                                         fontSize = 11.sp
                                     )
+                                    if (segment.hasFastStartWarning) {
+                                        Text(
+                                            text = stringResource(R.string.faststart_warning_part),
+                                            color = WarningYellow,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

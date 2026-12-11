@@ -339,9 +339,14 @@ class CompressionService : Service() {
                         }
                     )
 
-                    if (result.isSuccess) {
+                    val outcome = result.getOrNull()
+                    if (outcome != null) {
                         completed.add(
-                            job.segment.copy(outputFile = job.outputFile, isCompleted = true)
+                            job.segment.copy(
+                                outputFile = outcome.outputFile,
+                                isCompleted = true,
+                                hasFastStartWarning = outcome.hasFastStartWarning
+                            )
                         )
                     } else {
                         val ex = result.exceptionOrNull()
@@ -366,7 +371,8 @@ class CompressionService : Service() {
                             outputFile = file,
                             outputSizeBytes = file.length(),
                             durationMs = completed.first().trimRange.durationMs,
-                            preset = preset
+                            preset = preset,
+                            hasFastStartWarning = completed.first().hasFastStartWarning
                         )
                     )
                 } else {
