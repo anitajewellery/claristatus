@@ -332,7 +332,7 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // Floating Bottom Sheet
-                                val isLandscapeVideo = (metadata?.displayWidth ?: 0) > (metadata?.displayHeight ?: 0)
+                                val isLandscapeVideo = metadata?.let { it.hasKnownDimensions && it.displayWidth > it.displayHeight } ?: false
                                 PureStatusEditorCard(
                                     splitSegments = splitSegments,
                                     selectedPartIndex = selectedPartIndex,
@@ -362,7 +362,7 @@ class MainActivity : ComponentActivity() {
                         // Manual "Edit Video" Trimmer Dialog (Across whole video)
                         if (showTrimEditor && metadata != null && selectedUri != null) {
                             var previewScrubPositionMs by remember { mutableStateOf<Long?>(null) }
-                            val isLandscapeVideo = (metadata?.displayWidth ?: 0) > (metadata?.displayHeight ?: 0)
+                            val isLandscapeVideo = metadata?.let { it.hasKnownDimensions && it.displayWidth > it.displayHeight } ?: false
                             val previewRotation = if (isLandscapeVideo && framingMode == com.claristatus.app.data.model.LandscapeFramingMode.ROTATE) rotationAngle.degrees else 0f
 
                             Dialog(
