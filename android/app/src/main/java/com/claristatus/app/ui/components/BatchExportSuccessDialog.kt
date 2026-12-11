@@ -30,31 +30,17 @@ import java.io.File
 @Composable
 fun BatchExportSuccessDialog(
     batchState: TranscodeState.BatchSuccess,
-    defaultServerIp: String,
-    defaultPhoneNumber: String,
     onShareSinglePart: (File) -> Unit,
-    onSendSingleViaCompanion: (File, String, String, Int, () -> Unit, (Result<String>) -> Unit) -> Unit,
+    // Opens the companion send dialog, whose state lives in the
+    // ViewModel so it survives rotation (UI pack B1).
+    onSendViaCompanion: (File) -> Unit,
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
-    val is1080pAvailable = batchState.completedParts.all { it.trimRange.durationMs <= 30_000L } && 
+    val is1080pAvailable = batchState.completedParts.all { it.trimRange.durationMs <= 30_000L } &&
         (batchState.preset.maxEdge >= 1920 || batchState.preset.badgeLabel.contains("1080p"))
 
-    var companionTargetFile by remember { mutableStateOf<File?>(null) }
     var targetFileFor720pPrompt by remember { mutableStateOf<File?>(null) }
-
-    // PC Companion 1080p Dialog
-    if (companionTargetFile != null) {
-        CompanionSendDialog(
-            file = companionTargetFile!!,
-            initialIp = defaultServerIp,
-            initialPhone = defaultPhoneNumber,
-            onSend = { ip, phone, port, onAccepted, onResult ->
-                onSendSingleViaCompanion(companionTargetFile!!, ip, phone, port, onAccepted, onResult)
-            },
-            onDismiss = { companionTargetFile = null }
-        )
-    }
 
     // 720p WhatsApp Chat Guidance Dialog
     if (targetFileFor720pPrompt != null) {
@@ -231,7 +217,7 @@ fun BatchExportSuccessDialog(
                                     // 1080p PC Companion Button (Only shown if 1080p is available / duration <= 30s)
                                     if (is1080pAvailable) {
                                         Button(
-                                            onClick = { if (file != null) companionTargetFile = file },
+                                            onClick = { if (file != null) onSendViaCompanion(file) },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = EmeraldPrimary,
                                                 contentColor = ObsidianBackground

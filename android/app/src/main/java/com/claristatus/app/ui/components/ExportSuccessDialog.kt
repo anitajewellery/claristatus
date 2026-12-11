@@ -26,10 +26,10 @@ import com.claristatus.app.ui.theme.*
 fun ExportSuccessDialog(
     successState: TranscodeState.Success,
     originalSizeBytes: Long,
-    defaultServerIp: String,
-    defaultPhoneNumber: String,
     onShare: () -> Unit,
-    onSendViaCompanion: (ip: String, phone: String, port: Int, onAccepted: () -> Unit, onResult: (Result<String>) -> Unit) -> Unit,
+    // Opens the companion send dialog, whose state lives in the
+    // ViewModel so it survives rotation (UI pack B1).
+    onSendViaCompanion: () -> Unit,
     onDone: () -> Unit
 ) {
     val originalSizeMb = originalSizeBytes / (1024.0f * 1024.0f)
@@ -41,18 +41,7 @@ fun ExportSuccessDialog(
     val is1080pAvailable = successState.durationMs <= 30_000L && 
         (successState.preset.maxEdge >= 1920 || successState.preset.badgeLabel.contains("1080p"))
 
-    var showCompanionDialog by remember { mutableStateOf(false) }
     var show720pPrompt by remember { mutableStateOf(false) }
-
-    if (showCompanionDialog) {
-        CompanionSendDialog(
-            file = successState.outputFile,
-            initialIp = defaultServerIp,
-            initialPhone = defaultPhoneNumber,
-            onSend = onSendViaCompanion,
-            onDismiss = { showCompanionDialog = false }
-        )
-    }
 
     if (show720pPrompt) {
         AlertDialog(
@@ -235,7 +224,7 @@ fun ExportSuccessDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = { showCompanionDialog = true },
+                            onClick = onSendViaCompanion,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
