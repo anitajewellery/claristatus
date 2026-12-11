@@ -40,7 +40,10 @@ object TargetConfigResolver {
      * Resolves the compression preset according to the selected duration and source video dimensions.
      */
     fun resolvePreset(durationMs: Long, sourceMetadata: VideoMetadata? = null): CompressionPreset {
-        val maxSourceEdge = if (sourceMetadata != null) {
+        // Unknown dimensions (0 from the retriever) must not cap the preset
+        // at 0: treat them like absent metadata and let the quality ceiling
+        // apply. The decoder still sees the real frame size at transcode.
+        val maxSourceEdge = if (sourceMetadata != null && sourceMetadata.hasKnownDimensions) {
             maxOf(sourceMetadata.displayWidth, sourceMetadata.displayHeight)
         } else {
             Int.MAX_VALUE
@@ -92,6 +95,9 @@ object TargetConfigResolver {
      * By placing landscape videos into the standard vertical 9:16 canvas (1152x1920 FHD / 768x1280 HD)
      * using LAYOUT_SCALE_TO_FIT (letterboxing), WhatsApp mobile treats the video as a native Full HD status
      * and does NOT re-encode or downscale it, preserving full 1080p visual fidelity and 0% cropping.
+     *
+     * The canvas depends only on [maxEdge], so unknown source dimensions
+     * (0x0) are safe here and still yield a positive-size canvas.
      */
     fun calculateTargetDimensions(
         srcWidth: Int,

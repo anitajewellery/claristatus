@@ -105,15 +105,19 @@ class Media3VideoTranscoder(private val context: Context) {
                 }
             }
 
-            val (targetW, targetH) = if (effSrcWidth > 0 && effSrcHeight > 0) {
-                TargetConfigResolver.calculateTargetDimensions(
-                    srcWidth = effSrcWidth,
-                    srcHeight = effSrcHeight,
-                    maxEdge = preset.maxEdge
-                )
-            } else {
-                Pair(preset.maxEdge, preset.maxEdge)
-            }
+            // Always the Status canvas: calculateTargetDimensions depends
+            // only on maxEdge, so unknown source dimensions (0x0 from a
+            // container that omits them) still get a positive-size target.
+            // The old unknown-dimensions fallback, Pair(maxEdge, maxEdge),
+            // was a square canvas — and 0x0 when the preset had collapsed
+            // to maxEdge 0, which Presentation rejects (width/height must
+            // be positive). Presentation scales the actual decoded frames
+            // into the canvas regardless of the metadata values.
+            val (targetW, targetH) = TargetConfigResolver.calculateTargetDimensions(
+                srcWidth = effSrcWidth,
+                srcHeight = effSrcHeight,
+                maxEdge = preset.maxEdge
+            )
 
             Log.i("ClariStatus", "Configuring transcode: source=(${effSrcWidth}x${effSrcHeight}), target=(${targetW}x${targetH}), framing=$framingMode, angle=$rotationAngle, intro=$hasIntroAnimation, bitrate=${preset.effectiveBitrateBps} (target=${preset.targetBitrateBps}, max=${preset.maxBitrateBps})")
 
@@ -303,7 +307,15 @@ class Media3VideoTranscoder(private val context: Context) {
                 Presentation.LAYOUT_SCALE_TO_FIT
             }
             else -> {
-                val srcAspectRatio = if (effSrcHeight > 0) effSrcWidth.toFloat() / effSrcHeight.toFloat() else 1.0f
+                // Unknown dimensions (either side 0) default to aspect 1.0,
+                // i.e. SCALE_TO_FIT letterboxing — never crop a video whose
+                // real framing we don't know. (0x1920 previously computed
+                // aspect 0.0 and selected the crop layout.)
+                val srcAspectRatio = if (effSrcWidth > 0 && effSrcHeight > 0) {
+                    effSrcWidth.toFloat() / effSrcHeight.toFloat()
+                } else {
+                    1.0f
+                }
                 if (srcAspectRatio > 0.62f) Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
             }
         }
