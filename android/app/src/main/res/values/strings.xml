@@ -127,4 +127,17 @@
     <string name="faststart_warning_part">May not play progressively</string>
     <string name="retry_send">Retry Send</string>
     <string name="discard_send">Discard</string>
+    <string name="edit_video">Edit</string>
+    <string name="edit_video_title">Edit Video</string>
+    <string name="edit_preview_note">Preview shows the original video. Text, speed and filter are applied when you tap Apply edit, before conversion.</string>
+    <string name="edit_text_label">Text on video (optional)</string>
+    <string name="edit_text_placeholder">Type a caption…</string>
+    <string name="edit_speed_label">Speed</string>
+    <string name="edit_filter_label">Filter</string>
+    <string name="edit_apply">Apply edit</string>
+    <string name="edit_no_changes">No changes — close</string>
+    <string name="edit_remove">Remove edit and use original</string>
+    <string name="edit_exporting">Applying edit… %1$d%%</string>
+    <string name="edit_cancel_export">Cancel edit export</string>
+    <string name="edit_applied_summary">Edited: %1$s</string>
 </resources>

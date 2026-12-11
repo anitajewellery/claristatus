@@ -53,6 +53,8 @@ fun PureStatusEditorCard(
     onToggleRotationAngle: () -> Unit = {},
     onToggleRotationIntro: (Boolean) -> Unit = {},
     onToggleTrimEditor: () -> Unit,
+    onOpenEditStep: () -> Unit = {},
+    editSummary: String = "",
     onCompress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -239,35 +241,83 @@ fun PureStatusEditorCard(
                     }
                 }
 
-                // B. Trim Video pill button (icon + text)
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onToggleTrimEditor() },
-                    shape = RoundedCornerShape(20.dp),
-                    color = EditorPanelBackground,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, EditorBorderLight)
+                // B. Trim + optional Edit pill buttons (icon + text).
+                // Edit is optional: Compress below works without it,
+                // exactly as before (quick convert + post path).
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onToggleTrimEditor() },
+                        shape = RoundedCornerShape(20.dp),
+                        color = EditorPanelBackground,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, EditorBorderLight)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCut,
-                            contentDescription = stringResource(R.string.trim_video),
-                            tint = EditorInkStrong,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.trim_video),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = EditorInkStrong,
-                            fontSize = 14.sp
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCut,
+                                contentDescription = stringResource(R.string.trim_video),
+                                tint = EditorInkStrong,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.trim_video),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = EditorInkStrong,
+                                fontSize = 14.sp
+                            )
+                        }
                     }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onOpenEditStep() },
+                        shape = RoundedCornerShape(20.dp),
+                        color = EditorPanelBackground,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(
+                            1.dp,
+                            if (editSummary.isNotEmpty()) EditorEmerald else EditorBorderLight
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.edit_video),
+                                tint = if (editSummary.isNotEmpty()) EditorEmerald else EditorInkStrong,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.edit_video),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = EditorInkStrong,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+                if (editSummary.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.edit_applied_summary, editSummary),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EditorEmerald,
+                        fontSize = 11.sp
+                    )
                 }
 
                 // C. Landscape Framing & Rotation Controls (Only visible for Landscape videos)

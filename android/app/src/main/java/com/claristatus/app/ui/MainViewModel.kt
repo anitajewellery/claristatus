@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.claristatus.app.data.model.CompressionPreset
+import com.claristatus.app.data.model.EditSettings
 import com.claristatus.app.data.model.LandscapeFramingMode
 import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
@@ -19,6 +20,7 @@ import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.data.model.VideoMetadata
 import com.claristatus.app.R
 import com.claristatus.app.domain.CompanionClient
+import com.claristatus.app.domain.Media3EditExporter
 import com.claristatus.app.domain.CompanionDiscoveryProgress
 import com.claristatus.app.domain.CompanionSendStatusCheck
 import com.claristatus.app.domain.PendingCompanionSendStore
@@ -158,9 +160,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showTrimEditor = MutableStateFlow(false)
     val showTrimEditor: StateFlow<Boolean> = _showTrimEditor.asStateFlow()
 
+    // Optional edit step (text / speed / filter) before conversion.
+    // Applying it exports a high-bitrate intermediate file and points
+    // the existing pipeline at that file; the picked original is kept
+    // in preEditUri/preEditMetadata so re-editing always starts from
+    // the original (edits never stack) and Remove edit restores it.
+    // Skipping the edit step leaves every existing path untouched.
+    private val _showEditStep = MutableStateFlow(false)
+    val showEditStep: StateFlow<Boolean> = _showEditStep.asStateFlow()
+
+    private val _editSettings = MutableStateFlow(EditSettings())
+    val editSettings: StateFlow<EditSettings> = _editSettings.asStateFlow()
+
+    private val _isEdited = MutableStateFlow(false)
+    val isEdited: StateFlow<Boolean> = _isEdited.asStateFlow()
+
+    // Null when idle; 0..100 while the intermediate is exporting.
+    private val _editExportProgress = MutableStateFlow<Int?>(null)
+    val editExportProgress: StateFlow<Int?> = _editExportProgress.asStateFlow()
+
+    private val _editError = MutableStateFlow<String?>(null)
+    val editError: StateFlow<String?> = _editError.asStateFlow()
+
+    // What the edit dialog previews: the original, even after an edit
+    // has been applied, because a re-edit starts from the original.
+    private val _editSourceUri = MutableStateFlow<Uri?>(null)
+    val editSourceUri: StateFlow<Uri?> = _editSourceUri.asStateFlow()
+
+    private val _editSourceTrimRange = MutableStateFlow(TrimRange(0L, 0L))
+    val editSourceTrimRange: StateFlow<TrimRange> = _editSourceTrimRange.asStateFlow()
+
+    private var preEditUri: Uri? = null
+    private var preEditMetadata: VideoMetadata? = null
+    private var intermediateFile: File? = null
+    private var editExportJob: Job? = null
+
     private var thumbnailJob: Job? = null
 
     fun onVideoPicked(uri: Uri) {
+        clearEditState()
         viewModelScope.launch {
             _isLoadingMetadata.value = true
             _durationError.value = null
@@ -326,6 +364,174 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleTrimEditor(open: Boolean) {
         _showTrimEditor.value = open
+    }
+
+    fun toggleEditStep(open: Boolean) {
+        if (open) {
+            _editError.value = null
+            _editSourceUri.value = preEditUri ?: _selectedUri.value
+            val sourceDurationMs = (preEditMetadata ?: _metadata.value)?.durationMs ?: 0L
+            _editSourceTrimRange.value = TrimRange(0L, sourceDurationMs)
+        }
+        _showEditStep.value = open
+    }
+
+    fun updateEditSettings(settings: EditSettings) {
+        _editSettings.value = settings
+        _editError.value = null
+    }
+
+    /**
+     * Applies the edit step: exports a high-bitrate intermediate from
+     * the original video, then points the existing conversion
+     * pipeline (splits, preset, framing, companion send) at that
+     * intermediate. Encode specs are not touched here. On any failure
+     * the original selection is left exactly as it was, so the quick
+     * convert + post path still works.
+     */
+    fun applyEdit() {
+        if (editExportJob?.isActive == true) return
+        if (batchActive) {
+            _editError.value = "Conversion is in progress. Wait for it to finish before editing."
+            return
+        }
+        val settings = _editSettings.value
+        if (settings.isIdentity) {
+            // Nothing to apply; if an edit was active, identity
+            // settings mean the user cleared every tool, so restore
+            // the original instead of exporting a pointless copy.
+            if (_isEdited.value) removeEdit() else _showEditStep.value = false
+            return
+        }
+        val sourceUri = preEditUri ?: _selectedUri.value ?: return
+        val sourceMetadata = preEditMetadata ?: _metadata.value ?: return
+        val effectiveDurationMs = settings.effectiveDurationMs(sourceMetadata.durationMs)
+        if (!VideoSplitter.isDurationSupported(effectiveDurationMs)) {
+            _editError.value =
+                "At ${EditSettings.speedLabel(settings.speed)} this video would be " +
+                    "${"%.1f".format(effectiveDurationMs / 60_000.0f)} mins long. " +
+                    "Videos longer than 4 minutes are not supported for Status."
+            return
+        }
+
+        editExportJob = viewModelScope.launch {
+            _editExportProgress.value = 0
+            _editError.value = null
+            val outputFile = File(
+                getApplication<Application>().cacheDir,
+                "edit_intermediate_${System.currentTimeMillis()}.mp4"
+            )
+            try {
+                val result = Media3EditExporter(getApplication()).export(
+                    sourceUri = sourceUri,
+                    outputFile = outputFile,
+                    settings = settings,
+                    sourceWidth = sourceMetadata.displayWidth,
+                    sourceHeight = sourceMetadata.displayHeight,
+                    onProgress = { progress -> _editExportProgress.value = progress }
+                )
+                result.onSuccess {
+                    val metaResult = metadataExtractor.extract(Uri.fromFile(outputFile))
+                    metaResult.onSuccess { meta ->
+                        if (preEditUri == null) {
+                            preEditUri = _selectedUri.value
+                            preEditMetadata = _metadata.value
+                        }
+                        val oldIntermediate = intermediateFile
+                        intermediateFile = outputFile
+                        _selectedUri.value = Uri.fromFile(outputFile)
+                        _metadata.value = meta
+                        _selectedPartIndex.value = 1
+                        _overallTrimRange.value = TrimRange(0L, meta.durationMs)
+                        _isEdited.value = true
+                        _showEditStep.value = false
+                        recalculateSplits(
+                            Uri.fromFile(outputFile),
+                            _overallTrimRange.value,
+                            _splitDurationMs.value
+                        )
+                        launch {
+                            _bgFrameBitmap.value = ThumbnailExtractor.extractFrame(
+                                context = getApplication(),
+                                videoUri = Uri.fromFile(outputFile),
+                                timeMs = 0L,
+                                targetWidth = 480,
+                                targetHeight = 640
+                            )
+                        }
+                        if (oldIntermediate != null && oldIntermediate != outputFile) {
+                            oldIntermediate.delete()
+                        }
+                        android.util.Log.i(
+                            "ClariStatus",
+                            "Edit applied: ${settings.summary()}, intermediate ${meta.durationMs}ms"
+                        )
+                    }.onFailure { error ->
+                        android.util.Log.w("ClariStatus", "Edited intermediate unreadable", error)
+                        outputFile.delete()
+                        _editError.value =
+                            "The edited video couldn't be read back. Your original video is unchanged — you can convert it as usual."
+                    }
+                }.onFailure { error ->
+                    android.util.Log.w("ClariStatus", "Edit export failed", error)
+                    outputFile.delete()
+                    _editError.value =
+                        "Edit export failed on this video. Your original video is unchanged — you can convert it as usual."
+                }
+            } finally {
+                _editExportProgress.value = null
+            }
+        }
+    }
+
+    fun cancelEditExport() {
+        editExportJob?.cancel()
+        editExportJob = null
+        _editExportProgress.value = null
+    }
+
+    /** Restores the picked original and drops the intermediate. */
+    fun removeEdit() {
+        if (batchActive) {
+            _editError.value = "Conversion is in progress. Wait for it to finish before removing the edit."
+            return
+        }
+        val originalUri = preEditUri ?: return
+        val originalMetadata = preEditMetadata ?: return
+        _selectedUri.value = originalUri
+        _metadata.value = originalMetadata
+        _selectedPartIndex.value = 1
+        _overallTrimRange.value = TrimRange(0L, originalMetadata.durationMs)
+        _isEdited.value = false
+        _editSettings.value = EditSettings()
+        _showEditStep.value = false
+        recalculateSplits(originalUri, _overallTrimRange.value, _splitDurationMs.value)
+        viewModelScope.launch {
+            _bgFrameBitmap.value = ThumbnailExtractor.extractFrame(
+                context = getApplication(),
+                videoUri = originalUri,
+                timeMs = 0L,
+                targetWidth = 480,
+                targetHeight = 640
+            )
+        }
+        intermediateFile?.delete()
+        intermediateFile = null
+        preEditUri = null
+        preEditMetadata = null
+    }
+
+    private fun clearEditState() {
+        cancelEditExport()
+        intermediateFile?.delete()
+        intermediateFile = null
+        preEditUri = null
+        preEditMetadata = null
+        _isEdited.value = false
+        _editSettings.value = EditSettings()
+        _showEditStep.value = false
+        _editError.value = null
+        _editSourceUri.value = null
     }
 
     /**
@@ -1155,6 +1361,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reset() {
         cancelCompression()
+        clearEditState()
         _selectedUri.value = null
         _metadata.value = null
         _bgFrameBitmap.value = null
