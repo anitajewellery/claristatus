@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 val transcodeState by viewModel.transcodeState.collectAsState()
                 val isLoadingMetadata by viewModel.isLoadingMetadata.collectAsState()
                 val durationError by viewModel.durationError.collectAsState()
+                val metadataError by viewModel.metadataError.collectAsState()
                 val showTrimEditor by viewModel.showTrimEditor.collectAsState()
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -134,6 +135,35 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                // Metadata Failure Alert Dialog (UI pack A2): a corrupt or
+                // unsupported video used to fail silently on pick.
+                if (metadataError != null) {
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissMetadataError() },
+                        icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
+                        title = { Text("Couldn't Read Video", fontWeight = FontWeight.Bold) },
+                        text = { Text(metadataError ?: "") },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    viewModel.dismissMetadataError()
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
+                            ) {
+                                Text("Choose Another Video", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.dismissMetadataError() }) {
+                                Text("Dismiss", color = TextSecondary)
+                            }
+                        }
+                    )
+                }
+
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = ObsidianBackground
@@ -146,6 +176,7 @@ class MainActivity : ComponentActivity() {
                         if (selectedUri == null) {
                             // 1. Initial State: Empty / Picker Screen
                             EmptyPickerScreen(
+                                isLoadingMetadata = isLoadingMetadata,
                                 onPickVideo = {
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -413,7 +444,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun EmptyPickerScreen(
     onPickVideo: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLoadingMetadata: Boolean = false
 ) {
     Column(
         modifier = modifier
@@ -510,9 +542,11 @@ fun EmptyPickerScreen(
             }
         }
 
-        // Primary Select Button
+        // Primary Select Button. While metadata is loading (A3) it shows a
+        // spinner and is disabled, so the picker can't be relaunched mid-read.
         Button(
             onClick = onPickVideo,
+            enabled = !isLoadingMetadata,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
@@ -522,13 +556,27 @@ fun EmptyPickerScreen(
             ),
             shape = RoundedCornerShape(16.dp)
         ) {
-            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Select Video from Gallery",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            if (isLoadingMetadata) {
+                CircularProgressIndicator(
+                    color = ObsidianBackground,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Reading video…",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Select Video from Gallery",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

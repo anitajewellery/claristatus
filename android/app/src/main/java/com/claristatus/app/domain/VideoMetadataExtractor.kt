@@ -21,6 +21,16 @@ class VideoMetadataExtractor(private val context: Context) {
             val durationStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
             val durationMs = durationStr?.toLongOrNull() ?: 0L
 
+            // No readable duration means the file couldn't really be read
+            // (corrupt/unsupported), not that it's too long — fail here so
+            // the pick surfaces the metadata-error dialog instead of the
+            // duration-limit one (UI pack A2, PR 6 review).
+            if (durationMs <= 0L) {
+                return@withContext Result.failure<VideoMetadata>(
+                    IllegalArgumentException("Video metadata has no readable duration (durationMs=$durationMs)")
+                )
+            }
+
             val widthStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
             val rawWidth = widthStr?.toIntOrNull() ?: 0
 

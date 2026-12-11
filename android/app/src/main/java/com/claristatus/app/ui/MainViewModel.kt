@@ -141,6 +141,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _durationError = MutableStateFlow<String?>(null)
     val durationError: StateFlow<String?> = _durationError.asStateFlow()
 
+    // Set when metadata extraction fails (corrupt/unsupported video), so the
+    // pick surfaces an error instead of silently doing nothing (UI pack A2).
+    private val _metadataError = MutableStateFlow<String?>(null)
+    val metadataError: StateFlow<String?> = _metadataError.asStateFlow()
+
     // Controls manual "Edit Video" trimmer bottom modal
     private val _showTrimEditor = MutableStateFlow(false)
     val showTrimEditor: StateFlow<Boolean> = _showTrimEditor.asStateFlow()
@@ -151,8 +156,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isLoadingMetadata.value = true
             _durationError.value = null
-            val result = metadataExtractor.extract(uri)
-            _isLoadingMetadata.value = false
+            _metadataError.value = null
+            // finally, not just after extract: if this coroutine is
+            // cancelled mid-read the spinner must not stick on (A3).
+            val result = try {
+                metadataExtractor.extract(uri)
+            } finally {
+                _isLoadingMetadata.value = false
+            }
+
+            result.onFailure { error ->
+                android.util.Log.w("ClariStatus", "Metadata extraction failed for picked video", error)
+                _metadataError.value = "This video couldn't be read. It may be damaged or in a format ClariStatus doesn't support. Please choose another video."
+                _selectedUri.value = null
+                _metadata.value = null
+            }
 
             result.onSuccess { meta ->
                 if (!VideoSplitter.isDurationSupported(meta.durationMs)) {
@@ -530,6 +548,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _durationError.value = null
     }
 
+    fun dismissMetadataError() {
+        _metadataError.value = null
+    }
+
     fun reset() {
         cancelCompression()
         _selectedUri.value = null
@@ -540,6 +562,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedPartIndex.value = 1
         _transcodeState.value = TranscodeState.Idle
         _durationError.value = null
+        _metadataError.value = null
         _showTrimEditor.value = false
     }
 }
