@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.stringResource
 import com.claristatus.app.R
+import com.claristatus.app.domain.PhoneNumberValidation
+import com.claristatus.app.domain.PhoneNumberValidator
 import com.claristatus.app.ui.CompanionSendUiState
 import com.claristatus.app.ui.theme.*
 
@@ -49,6 +51,11 @@ fun CompanionSendDialog(
 ) {
     val discoveredPc = state.discoveredPc
     val statusMessage = state.statusMessage
+    val phoneValidation = PhoneNumberValidator.validate(state.phoneNumber)
+    // An empty untouched field shows the format hint, never a red
+    // error; clearing a typed number does surface the empty error.
+    val showPhoneError = phoneValidation.isMalformed ||
+        (phoneValidation == PhoneNumberValidation.EMPTY && state.phoneNumberTouched)
 
     Dialog(onDismissRequest = { if (!state.isSending) onDismiss() }) {
         Surface(
@@ -215,19 +222,52 @@ fun CompanionSendDialog(
                     }
                 }
 
-                // Phone Number Field
+                // Phone Number Field. Supporting text is always shown:
+                // the format hint normally, an inline error for clearly
+                // malformed input, and a warning (Send stays enabled)
+                // for a bare 10-digit number.
                 OutlinedTextField(
                     value = state.phoneNumber,
                     onValueChange = onPhoneNumberChange,
                     label = { Text(stringResource(R.string.whatsapp_number_label)) },
                     placeholder = { Text(stringResource(R.string.whatsapp_number_placeholder)) },
+                    supportingText = {
+                        when {
+                            showPhoneError -> Text(
+                                text = stringResource(
+                                    when (phoneValidation) {
+                                        PhoneNumberValidation.LEADING_ZERO ->
+                                            R.string.whatsapp_number_error_leading_zero
+                                        PhoneNumberValidation.TOO_SHORT ->
+                                            R.string.whatsapp_number_error_too_short
+                                        PhoneNumberValidation.TOO_LONG ->
+                                            R.string.whatsapp_number_error_too_long
+                                        else -> R.string.whatsapp_number_error_empty
+                                    }
+                                ),
+                                color = ErrorRed
+                            )
+                            phoneValidation == PhoneNumberValidation.MISSING_COUNTRY_CODE -> Text(
+                                text = stringResource(R.string.whatsapp_number_warning_country_code),
+                                color = WarningYellow
+                            )
+                            else -> Text(
+                                text = stringResource(R.string.whatsapp_number_hint),
+                                color = TextSecondary
+                            )
+                        }
+                    },
+                    isError = showPhoneError,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
                         focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = ObsidianBorder
+                        unfocusedBorderColor = ObsidianBorder,
+                        errorBorderColor = ErrorRed,
+                        errorLabelColor = ErrorRed,
+                        errorSupportingTextColor = ErrorRed
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -381,7 +421,7 @@ fun CompanionSendDialog(
 
                     Button(
                         onClick = onSend,
-                        enabled = !state.isSending && state.phoneNumber.isNotBlank(),
+                        enabled = !state.isSending && phoneValidation.canSend,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
                             contentColor = ObsidianBackground
