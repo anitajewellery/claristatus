@@ -21,10 +21,23 @@ android {
         }
     }
 
+    signingConfigs {
+        create("persistent") {
+            val ksPath = System.getenv("CLARISTATUS_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("CLARISTATUS_STORE_PASSWORD")
+                keyAlias = System.getenv("CLARISTATUS_KEY_ALIAS")
+                keyPassword = System.getenv("CLARISTATUS_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("CLARISTATUS_KEYSTORE_PATH").isNullOrBlank())
+                signingConfigs.getByName("persistent") else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -32,6 +45,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            if (!System.getenv("CLARISTATUS_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
             // Combined test build gets its own package identity so it
             // installs alongside both the real app and the spike build
             // without clobbering either. arm64-only so the whatsapp-rust
