@@ -300,10 +300,12 @@ if [ "$VIDEO_PUSHED" = "1" ]; then
     EDIT_APPLIED=0
     if tap_text "Edit"; then
       sleep 3; shot 06a_edit_dialog; dumpwin 06a_edit_dialog
+      adb shell input swipe 360 900 360 400 300; sleep 2
       tap_text "Vivid" || true
       tap_text "1.5x" || true
       if tap_text "Type a caption"; then adb shell input text "WalkTest"; sleep 1; adb shell input keyevent 4; sleep 1; fi
       shot 06b_edit_selected; dumpwin 06b_edit_selected
+      adb shell input swipe 360 900 360 400 300; sleep 2
       if tap_text "Apply edit"; then
         for i in $(seq 1 18); do sleep 5; grab_dump; grep -q "Edited:" /tmp/dump.xml && { EDIT_APPLIED=1; break; }; done
       fi

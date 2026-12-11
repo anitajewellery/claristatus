@@ -645,9 +645,10 @@ fun EmptyPickerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // Top Bar
         Row(
@@ -798,7 +799,9 @@ fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
-                fontSize = 11.sp
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
