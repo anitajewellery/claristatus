@@ -115,7 +115,7 @@ class Media3VideoTranscoder(private val context: Context) {
                 Pair(preset.maxEdge, preset.maxEdge)
             }
 
-            Log.i("ClariStatus", "Configuring transcode: source=(${effSrcWidth}x${effSrcHeight}), target=(${targetW}x${targetH}), framing=$framingMode, angle=$rotationAngle, intro=$hasIntroAnimation, bitrate=${preset.targetBitrateBps}")
+            Log.i("ClariStatus", "Configuring transcode: source=(${effSrcWidth}x${effSrcHeight}), target=(${targetW}x${targetH}), framing=$framingMode, angle=$rotationAngle, intro=$hasIntroAnimation, bitrate=${preset.effectiveBitrateBps} (target=${preset.targetBitrateBps}, max=${preset.maxBitrateBps})")
 
             val composition = createComposition(
                 sourceUri = sourceUri,
@@ -130,9 +130,12 @@ class Media3VideoTranscoder(private val context: Context) {
                 hasIntroAnimation = hasIntroAnimation
             )
 
-            // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence)
+            // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence).
+            // effectiveBitrateBps is min(target, max): the preset's
+            // maxBitrateBps cap reaches the encoder here rather than
+            // sitting unenforced in the preset.
             val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(preset.targetBitrateBps)
+                .setBitrate(preset.effectiveBitrateBps)
                 .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
                 .setEncodingProfileLevel(
                     MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,

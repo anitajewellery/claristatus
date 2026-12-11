@@ -1,6 +1,7 @@
 package com.claristatus.app.domain
 
 import android.net.Uri
+import com.claristatus.app.data.model.CompressionPreset
 import com.claristatus.app.data.model.VideoMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,5 +101,28 @@ class TargetConfigResolverTest {
         assertEquals(1920, h)
         assertTrue(w % 2 == 0)
         assertTrue(h % 2 == 0)
+    }
+
+    @Test
+    fun `effective bitrate enforces the max cap`() {
+        val capped = CompressionPreset(
+            maxEdge = 1920,
+            targetBitrateBps = 5_000_000,
+            maxBitrateBps = 3_500_000,
+            badgeLabel = "test",
+            description = "test"
+        )
+        assertEquals(3_500_000, capped.effectiveBitrateBps)
+
+        val uncapped = capped.copy(targetBitrateBps = 3_200_000)
+        assertEquals(3_200_000, uncapped.effectiveBitrateBps)
+    }
+
+    @Test
+    fun `current presets target below cap so enforcement changes nothing`() {
+        val fhd = TargetConfigResolver.resolvePreset(durationMs = 30_000L)
+        assertEquals(fhd.targetBitrateBps, fhd.effectiveBitrateBps)
+        val hd = TargetConfigResolver.resolvePreset(durationMs = 60_000L)
+        assertEquals(hd.targetBitrateBps, hd.effectiveBitrateBps)
     }
 }
