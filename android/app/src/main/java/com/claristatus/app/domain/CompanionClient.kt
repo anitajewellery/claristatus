@@ -35,6 +35,54 @@ data class DiscoveredCompanion(
     val isWhatsAppConnected: Boolean
 )
 
+/** Which stage of companion discovery is currently running. */
+enum class CompanionDiscoveryPhase {
+    UDP_BROADCAST,
+    SUBNET_SCAN
+}
+
+/**
+ * Progress snapshot for companion discovery, so the send dialog can show
+ * what is actually happening instead of an indeterminate spinner.
+ * Address counts are only meaningful during [CompanionDiscoveryPhase.SUBNET_SCAN].
+ */
+data class CompanionDiscoveryProgress(
+    val phase: CompanionDiscoveryPhase,
+    val attempt: Int = 1,
+    val maxAttempts: Int = 1,
+    val checkedAddresses: Int = 0,
+    val totalAddresses: Int = 0,
+    val subnetPrefix: String? = null
+) {
+    /** Scan completion in 0f..1f; 0f when no address total is known yet. */
+    val fraction: Float
+        get() = if (totalAddresses <= 0) {
+            0f
+        } else {
+            (checkedAddresses.toFloat() / totalAddresses.toFloat()).coerceIn(0f, 1f)
+        }
+}
+
+/**
+ * Pure discovery bounds, kept separate so the retry/progress arithmetic
+ * is unit-testable without sockets.
+ */
+internal object CompanionDiscoveryPolicy {
+    // Three short UDP rounds instead of one long one: a single dropped
+    // broadcast/reply no longer sends discovery straight to the much
+    // slower subnet sweep. Worst case is 3 x 700ms = 2.1s before the
+    // sweep; a valid reply on any round stops discovery immediately.
+    const val UDP_ATTEMPTS = 3
+    const val UDP_TIMEOUT_MS = 700
+
+    fun shouldRetryUdp(attempt: Int, found: Boolean): Boolean =
+        !found && attempt < UDP_ATTEMPTS
+
+    /** Addresses checked after finishing batch [batchIndex] (0-based). */
+    fun checkedAfterBatch(batchIndex: Int, batchSize: Int, totalAddresses: Int): Int =
+        minOf((batchIndex + 1) * batchSize, totalAddresses).coerceAtLeast(0)
+}
+
 /**
  * The companion accepted the video but had not confirmed WhatsApp delivery
  * within the phone's polling window. This is not a terminal failure: the
@@ -185,9 +233,34 @@ object CompanionClient {
     }
 
     /**
-     * Fast UDP broadcast discovery across all active network interfaces and standard subnets.
+     * UDP broadcast discovery across all active network interfaces and
+     * standard subnets, retried for a few short rounds before the caller
+     * falls back to the subnet sweep. Each round uses a fresh socket and
+     * accepts only the first valid ClariStatus reply, so duplicate or
+     * unrelated responders cannot produce duplicate discoveries: the
+     * first valid reply wins and no further rounds run.
      */
-    suspend fun discoverCompanionOnLan(timeoutMs: Int = 1200): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+    suspend fun discoverCompanionOnLan(
+        onProgress: (CompanionDiscoveryProgress) -> Unit = {}
+    ): DiscoveredCompanion? {
+        for (attempt in 1..CompanionDiscoveryPolicy.UDP_ATTEMPTS) {
+            onProgress(
+                CompanionDiscoveryProgress(
+                    phase = CompanionDiscoveryPhase.UDP_BROADCAST,
+                    attempt = attempt,
+                    maxAttempts = CompanionDiscoveryPolicy.UDP_ATTEMPTS
+                )
+            )
+            val found = discoverCompanionOnce(CompanionDiscoveryPolicy.UDP_TIMEOUT_MS)
+            if (!CompanionDiscoveryPolicy.shouldRetryUdp(attempt, found != null)) {
+                return found
+            }
+        }
+        return null
+    }
+
+    /** One UDP broadcast round: send to every target, await one reply. */
+    private suspend fun discoverCompanionOnce(timeoutMs: Int): DiscoveredCompanion? = withContext(Dispatchers.IO) {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket().apply {
@@ -253,7 +326,10 @@ object CompanionClient {
      * Parallel HTTP subnet probe (sweeps [port] on active subnets).
      * Especially effective on Mobile Hotspot and routers with AP isolation where UDP broadcast is blocked.
      */
-    suspend fun scanSubnetForCompanion(port: Int = 3000): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+    suspend fun scanSubnetForCompanion(
+        port: Int = 3000,
+        onProgress: (CompanionDiscoveryProgress) -> Unit = {}
+    ): DiscoveredCompanion? = withContext(Dispatchers.IO) {
         val prefixes = getLocalSubnetPrefixes()
         val fastClient = OkHttpClient.Builder()
             .connectTimeout(350, TimeUnit.MILLISECONDS)
@@ -274,15 +350,42 @@ object CompanionClient {
             for (i in 101..254) candidateIps.add("$prefix.$i")
         }
 
-        // Probe in parallel batches of 35 to minimize socket exhaustion while completing in < 1 second
+        // Probe in parallel batches of 35 to limit socket exhaustion.
+        // Duration depends on how many subnets are active and how many
+        // addresses time out (350ms connect / 800ms read per probe), so
+        // report the real probe count after each batch instead of
+        // promising a fixed completion time. Bounds are unchanged:
+        // same candidate range, batch size and timeouts as PR 14.
         val batchSize = 35
-        for (chunk in candidateIps.chunked(batchSize)) {
+        val chunks = candidateIps.chunked(batchSize)
+        onProgress(
+            CompanionDiscoveryProgress(
+                phase = CompanionDiscoveryPhase.SUBNET_SCAN,
+                checkedAddresses = 0,
+                totalAddresses = candidateIps.size,
+                subnetPrefix = chunks.firstOrNull()?.firstOrNull()
+                    ?.substringBeforeLast('.')
+            )
+        )
+        for ((batchIndex, chunk) in chunks.withIndex()) {
             val deferred = chunk.map { ip ->
                 async {
                     probeCompanionAtIp(fastClient, ip, port)
                 }
             }
             val results = deferred.awaitAll()
+            onProgress(
+                CompanionDiscoveryProgress(
+                    phase = CompanionDiscoveryPhase.SUBNET_SCAN,
+                    checkedAddresses = CompanionDiscoveryPolicy.checkedAfterBatch(
+                        batchIndex = batchIndex,
+                        batchSize = batchSize,
+                        totalAddresses = candidateIps.size
+                    ),
+                    totalAddresses = candidateIps.size,
+                    subnetPrefix = chunk.lastOrNull()?.substringBeforeLast('.')
+                )
+            )
             val found = results.firstOrNull { it != null }
             if (found != null) {
                 return@withContext found
@@ -318,21 +421,27 @@ object CompanionClient {
     }
 
     /**
-     * Unified auto-finder: tries UDP broadcast first; falls back to the
+     * Unified auto-finder: tries retried UDP broadcast first; falls back to the
      * parallel HTTP subnet probe. The probe sweeps the last discovered
      * port (see [getServerPort]) with exactly the same bounds as the
      * old :3000 sweep — same subnet range, batch size and timeouts —
      * and a successful find, by either route, records the port for
      * next time.
      */
-    suspend fun autoFindCompanion(context: Context): DiscoveredCompanion? = withContext(Dispatchers.IO) {
-        val udpResult = discoverCompanionOnLan(timeoutMs = 1200)
+    suspend fun autoFindCompanion(
+        context: Context,
+        onProgress: (CompanionDiscoveryProgress) -> Unit = {}
+    ): DiscoveredCompanion? = withContext(Dispatchers.IO) {
+        val udpResult = discoverCompanionOnLan(onProgress)
         if (udpResult != null) {
             setServerPort(context, udpResult.port)
             return@withContext udpResult
         }
 
-        val scanResult = scanSubnetForCompanion(port = getServerPort(context))
+        val scanResult = scanSubnetForCompanion(
+            port = getServerPort(context),
+            onProgress = onProgress
+        )
         if (scanResult != null) {
             setServerPort(context, scanResult.port)
             return@withContext scanResult

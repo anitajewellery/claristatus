@@ -56,12 +56,29 @@ fun PureStatusEditorCard(
     onCompress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Tip Carousel States
+    // Tip Carousel States: Material icon + text (no emoji), matching
+    // the PR 9 pattern elsewhere in the app.
     val tips = listOf(
-        stringResource(R.string.tip_1080p_quality),
-        stringResource(R.string.tip_hardware_accelerated),
-        stringResource(R.string.tip_rec709_color),
-        stringResource(R.string.tip_auto_splitter)
+        Triple(
+            Icons.Default.AutoAwesome,
+            R.string.tip_1080p_quality_icon,
+            stringResource(R.string.tip_1080p_quality)
+        ),
+        Triple(
+            Icons.Default.Bolt,
+            R.string.tip_hardware_accelerated_icon,
+            stringResource(R.string.tip_hardware_accelerated)
+        ),
+        Triple(
+            Icons.Default.Palette,
+            R.string.tip_rec709_color_icon,
+            stringResource(R.string.tip_rec709_color)
+        ),
+        Triple(
+            Icons.Default.ContentCut,
+            R.string.tip_auto_splitter_icon,
+            stringResource(R.string.tip_auto_splitter)
+        )
     )
     var currentTipIndex by remember { mutableIntStateOf(0) }
 
@@ -103,18 +120,30 @@ fun PureStatusEditorCard(
                     )
                 }
 
-                Text(
-                    text = tips[currentTipIndex],
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EditorInk,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 6.dp)
-                )
+                ) {
+                    Icon(
+                        imageVector = tips[currentTipIndex].first,
+                        contentDescription = stringResource(tips[currentTipIndex].second),
+                        tint = EditorInk,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = tips[currentTipIndex].third,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = EditorInk,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 IconButton(
                     onClick = {
@@ -210,7 +239,7 @@ fun PureStatusEditorCard(
                     }
                 }
 
-                // B. "Trim Video ✂️" Pill Button
+                // B. Trim Video pill button (icon + text)
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
@@ -227,7 +256,7 @@ fun PureStatusEditorCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCut,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.trim_video),
                             tint = EditorInkStrong,
                             modifier = Modifier.size(16.dp)
                         )

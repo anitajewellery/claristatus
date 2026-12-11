@@ -140,8 +140,8 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissDurationError() },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold) },
-                        text = { Text(durationError ?: "") },
+                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = { Text(durationError ?: "", color = TextSecondary) },
                         confirmButton = {
                             Button(
                                 onClick = {
@@ -159,7 +159,8 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { viewModel.dismissDurationError() }) {
                                 Text(stringResource(R.string.dismiss), color = TextSecondary)
                             }
-                        }
+                        },
+                        containerColor = ObsidianSurface
                     )
                 }
 
@@ -169,8 +170,8 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissMetadataError() },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold) },
-                        text = { Text(metadataError ?: "") },
+                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = { Text(metadataError ?: "", color = TextSecondary) },
                         confirmButton = {
                             Button(
                                 onClick = {
@@ -188,7 +189,8 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { viewModel.dismissMetadataError() }) {
                                 Text(stringResource(R.string.dismiss), color = TextSecondary)
                             }
-                        }
+                        },
+                        containerColor = ObsidianSurface
                     )
                 }
 
@@ -391,12 +393,23 @@ class MainActivity : ComponentActivity() {
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = stringResource(R.string.trim_video_title),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ContentCut,
+                                                    contentDescription = stringResource(R.string.trim_video_title),
+                                                    tint = EmeraldPrimary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.trim_video_title),
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimary
+                                                )
+                                            }
 
                                             IconButton(
                                                 onClick = { viewModel.toggleTrimEditor(false) }
@@ -465,12 +478,16 @@ class MainActivity : ComponentActivity() {
                                 BatchExportSuccessDialog(
                                     batchState = state,
                                     onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onSendViaCompanion = { file ->
-                                        viewModel.openCompanionSendDialog(
-                                            file = file,
-                                            initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
-                                            initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
-                                        )
+                                    onSendViaCompanion = { segment ->
+                                        segment.outputFile?.let { file ->
+                                            viewModel.openCompanionSendDialog(
+                                                file = file,
+                                                initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
+                                                initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context),
+                                                partIndex = segment.partIndex,
+                                                totalParts = segment.totalParts
+                                            )
+                                        }
                                     },
                                     isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
                                     onDone = { viewModel.reset() }

@@ -44,6 +44,10 @@ data class SplitSegment(
     val hasIntroAnimation: Boolean = false,
     var outputFile: File? = null,
     var isCompleted: Boolean = false,
+    // Mp4FastStart could not move the moov atom to the front. The
+    // video is still valid and sendable; it just may not start
+    // playing progressively, so the UI warns without blocking.
+    val hasFastStartWarning: Boolean = false,
     val thumbnail: android.graphics.Bitmap? = null
 ) {
     val displayLabel: String

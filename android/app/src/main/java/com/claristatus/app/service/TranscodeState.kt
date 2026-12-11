@@ -33,7 +33,10 @@ sealed interface TranscodeState {
         val outputFile: File,
         val outputSizeBytes: Long,
         val durationMs: Long,
-        val preset: CompressionPreset
+        val preset: CompressionPreset,
+        // Non-blocking: faststart failed, video may not stream
+        // progressively, but export/send still succeed.
+        val hasFastStartWarning: Boolean = false
     ) : TranscodeState {
         val outputSizeMb: Float
             get() = outputSizeBytes / (1024.0f * 1024.0f)
