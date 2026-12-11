@@ -132,6 +132,15 @@ fn audience_mode_name(
     }
 }
 
+/// Counts-reporting twin of audience_gate: fail_closed=false ONLY for an
+/// observed non-empty allow_list, exactly the case the post gate accepts.
+/// Contacts/deny/unknown/custom/close-friends/none and empty allow_list
+/// all report fail_closed=true so the UI can never enable Post for a mode
+/// the native gate would refuse.
+fn audience_fail_closed(mode: &str, audience_user_count: usize) -> bool {
+    mode != "allow_list" || audience_user_count == 0
+}
+
 /// Fail-closed send gate + recipient derivation (combined app, 11 Dec).
 /// Android supplies NO recipients: native derives them from the observed
 /// audience so no JID crosses JNI and no manual entry exists. Only
@@ -550,7 +559,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeAudienceCounts(
                 g.contact_sync_requests,
                 g.status_privacy_updates,
                 g.status_privacy_full_sync_updates,
-                !matches!(mode, "contacts" | "allow_list" | "deny_list"),
+                audience_fail_closed(mode, action.user_jid.len()),
             )
         }
     };
@@ -720,6 +729,16 @@ mod tests {
         assert!(audience_gate(Some(&deny)).is_err());
         let contacts = action(known(StatusDistributionMode::CONTACTS), &[]);
         assert!(audience_gate(Some(&contacts)).is_err());
+    }
+
+    #[test]
+    fn audience_counts_fail_closed_matches_gate() {
+        // Only observed non-empty allow_list may report fail_closed=false.
+        assert!(!audience_fail_closed("allow_list", 1));
+        assert!(audience_fail_closed("allow_list", 0));
+        for mode in ["contacts", "deny_list", "unknown", "custom_list", "close_friends", "none"] {
+            assert!(audience_fail_closed(mode, 3), "{mode} must fail closed");
+        }
     }
 
     #[test]
