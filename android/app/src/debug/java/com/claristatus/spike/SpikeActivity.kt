@@ -350,7 +350,10 @@ private fun SpikeScreen() {
             },
             enabled = !libMissing && !posting &&
                 videoPath.isNotEmpty() && thumbPath.isNotEmpty() &&
-                recipientsCsv.isNotEmpty()
+                recipientsCsv.isNotEmpty() &&
+                (durationS.toIntOrNull() ?: 0) > 0 &&
+                (width.toIntOrNull() ?: 0) > 0 &&
+                (height.toIntOrNull() ?: 0) > 0
         ) { Text(if (posting) "Posting…" else "Post status") }
         if (postResult.isNotEmpty()) {
             SectionTitle("Evidence")
