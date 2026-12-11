@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.service.TranscodeState
 import com.claristatus.app.ui.theme.*
 
@@ -76,7 +78,7 @@ fun ExportSuccessDialog(
                 )
 
                 Text(
-                    text = "Compression Complete!",
+                    text = stringResource(R.string.compression_complete),
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -98,13 +100,13 @@ fun ExportSuccessDialog(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "Original",
+                                text = stringResource(R.string.original),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = "${"%.1f".format(originalSizeMb)} MB",
+                                text = stringResource(R.string.size_mb, "%.1f".format(originalSizeMb)),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -116,7 +118,7 @@ fun ExportSuccessDialog(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = "-$savedPercentage%",
+                                text = stringResource(R.string.saved_percent, savedPercentage),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = SuccessGreen,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -126,13 +128,13 @@ fun ExportSuccessDialog(
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "Compressed",
+                                text = stringResource(R.string.compressed),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = "${"%.1f".format(compressedSizeMb)} MB",
+                                text = stringResource(R.string.size_mb, "%.1f".format(compressedSizeMb)),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = EmeraldPrimary,
                                 fontWeight = FontWeight.Bold
@@ -144,8 +146,7 @@ fun ExportSuccessDialog(
                 // WhatsApp Guidance (shared, UI pack C2)
                 PostingToStatusGuidanceCard(
                     is1080pAvailable = is1080pAvailable,
-                    availableText = "• Tap '1080p' to send via PC Companion for pure 1080p.
-• Tap '720p' to send to your own chat in HD.",
+                    availableText = stringResource(R.string.guidance_single_1080p_available),
                     cornerRadius = 16.dp,
                     borderAlpha = 0.3f,
                     modifier = Modifier.fillMaxWidth()
@@ -170,7 +171,7 @@ fun ExportSuccessDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "1080p", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(text = stringResource(R.string.quality_1080p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
 
                         Button(
@@ -186,7 +187,7 @@ fun ExportSuccessDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "720p", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 } else {
@@ -204,7 +205,7 @@ fun ExportSuccessDialog(
                     ) {
                         Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "720p", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                 }
 
@@ -215,7 +216,7 @@ fun ExportSuccessDialog(
                 ) {
                     Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "Compress Another Video", fontSize = 12.sp)
+                    Text(text = stringResource(R.string.compress_another_video), fontSize = 12.sp)
                 }
             }
         }

@@ -26,6 +26,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.ui.CompanionSendUiState
 import com.claristatus.app.ui.theme.*
 
@@ -77,13 +79,13 @@ fun CompanionSendDialog(
                     )
                     Column {
                         Text(
-                            text = "Send 1080p via PC Companion",
+                            text = stringResource(R.string.send_via_pc_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Transfers uncompressed Full HD to WhatsApp CDN",
+                            text = stringResource(R.string.send_via_pc_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             fontSize = 11.sp
@@ -108,19 +110,19 @@ fun CompanionSendDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Connected",
+                                contentDescription = stringResource(R.string.connected),
                                 tint = SuccessGreen,
                                 modifier = Modifier.size(16.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Connected: ${discoveredPc?.name}",
+                                    text = stringResource(R.string.connected_to_pc, discoveredPc?.name.orEmpty()),
                                     fontWeight = FontWeight.Bold,
                                     color = SuccessGreen,
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = "IP: ${discoveredPc?.ip}:${discoveredPc?.port}",
+                                    text = stringResource(R.string.pc_ip_port, discoveredPc?.ip.orEmpty(), discoveredPc?.port ?: 0),
                                     color = TextSecondary,
                                     fontSize = 11.sp
                                 )
@@ -131,7 +133,7 @@ fun CompanionSendDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Scan Again",
+                                    contentDescription = stringResource(R.string.scan_again),
                                     tint = SuccessGreen,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -155,7 +157,7 @@ fun CompanionSendDialog(
                                 color = EmeraldPrimary
                             )
                             Text(
-                                text = "Auto-scanning Wi-Fi & Hotspot for PC...",
+                                text = stringResource(R.string.auto_scanning_pc),
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
@@ -186,7 +188,7 @@ fun CompanionSendDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "PC not found automatically",
+                                    text = stringResource(R.string.pc_not_found),
                                     color = TextSecondary,
                                     fontSize = 12.sp
                                 )
@@ -206,7 +208,7 @@ fun CompanionSendDialog(
                                         tint = EmeraldPrimary,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                    Text("Scan Again", color = EmeraldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.scan_again), color = EmeraldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -217,8 +219,8 @@ fun CompanionSendDialog(
                 OutlinedTextField(
                     value = state.phoneNumber,
                     onValueChange = onPhoneNumberChange,
-                    label = { Text("Your WhatsApp Number (with country code)") },
-                    placeholder = { Text("e.g. 919876543210") },
+                    label = { Text(stringResource(R.string.whatsapp_number_label)) },
+                    placeholder = { Text(stringResource(R.string.whatsapp_number_placeholder)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -251,7 +253,7 @@ fun CompanionSendDialog(
                                 )
                             }
                             Text(
-                                text = if (state.showManualIp) "Hide Manual IP" else "Change IP manually",
+                                text = if (state.showManualIp) stringResource(R.string.hide_manual_ip) else stringResource(R.string.change_ip_manually),
                                 color = TextSecondary,
                                 fontSize = 11.sp
                             )
@@ -264,8 +266,8 @@ fun CompanionSendDialog(
                     OutlinedTextField(
                         value = state.serverIp,
                         onValueChange = onServerIpChange,
-                        label = { Text("PC Local IP (Wi-Fi or Hotspot)") },
-                        placeholder = { Text("e.g. 192.168.43.2 or 192.168.1.5") },
+                        label = { Text(stringResource(R.string.pc_local_ip_label)) },
+                        placeholder = { Text(stringResource(R.string.pc_local_ip_placeholder)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -296,7 +298,7 @@ fun CompanionSendDialog(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = if (state.showHotspotHelp) "Hide Hotspot Guide" else "Router blocking? Use Mobile Hotspot",
+                            text = if (state.showHotspotHelp) stringResource(R.string.hide_hotspot_guide) else stringResource(R.string.router_blocking_hotspot),
                             color = EmeraldPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -327,17 +329,14 @@ fun CompanionSendDialog(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "100% Reliable Fix: Mobile Hotspot",
+                                    text = stringResource(R.string.hotspot_fix_title),
                                     fontWeight = FontWeight.Bold,
                                     color = EmeraldPrimary,
                                     fontSize = 12.sp
                                 )
                             }
                             Text(
-                                text = "If your home Wi-Fi router isolates devices:\n" +
-                                        "1. Turn on Mobile Hotspot on this phone.\n" +
-                                        "2. Connect your PC's Wi-Fi to your phone's hotspot.\n" +
-                                        "3. Tap 'Scan Again' above — it will auto-detect your PC!",
+                                text = stringResource(R.string.hotspot_guide),
                                 color = TextSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp
@@ -371,7 +370,7 @@ fun CompanionSendDialog(
                         enabled = !state.isSending,
                         colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.cancel))
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -392,11 +391,11 @@ fun CompanionSendDialog(
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sending...")
+                            Text(stringResource(R.string.sending))
                         } else {
                             Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Send to Status", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.send_to_status), fontWeight = FontWeight.Bold)
                         }
                     }
                 }

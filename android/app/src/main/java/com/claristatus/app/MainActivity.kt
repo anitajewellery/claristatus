@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                         // cancelled from here, and reset() would strand
                         // its result with no UI to show it on (A4).
                         isCompanionSendInFlight -> {
-                            Toast.makeText(context, "Sending via PC — please wait", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.toast_sending_via_pc), Toast.LENGTH_SHORT).show()
                         }
                         selectedUri != null -> viewModel.reset()
                         else -> {
@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                                 activity?.finish()
                             } else {
                                 lastBackPressTime = currentTime
-                                Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.toast_press_back_again), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissDurationError() },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text("Video Exceeds Limit", fontWeight = FontWeight.Bold) },
+                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold) },
                         text = { Text(durationError ?: "") },
                         confirmButton = {
                             Button(
@@ -152,12 +152,12 @@ class MainActivity : ComponentActivity() {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
                             ) {
-                                Text("Choose Another Video", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.choose_another_video), fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { viewModel.dismissDurationError() }) {
-                                Text("Dismiss", color = TextSecondary)
+                                Text(stringResource(R.string.dismiss), color = TextSecondary)
                             }
                         }
                     )
@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissMetadataError() },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text("Couldn't Read Video", fontWeight = FontWeight.Bold) },
+                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold) },
                         text = { Text(metadataError ?: "") },
                         confirmButton = {
                             Button(
@@ -181,12 +181,12 @@ class MainActivity : ComponentActivity() {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
                             ) {
-                                Text("Choose Another Video", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.choose_another_video), fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { viewModel.dismissMetadataError() }) {
-                                Text("Dismiss", color = TextSecondary)
+                                Text(stringResource(R.string.dismiss), color = TextSecondary)
                             }
                         }
                     )
@@ -200,10 +200,10 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { showCancelConfirm = false },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = WarningYellow) },
-                        title = { Text("Cancel Compression?", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        title = { Text(stringResource(R.string.cancel_compression_title), fontWeight = FontWeight.Bold, color = TextPrimary) },
                         text = {
                             Text(
-                                "Compression is still in progress. If you cancel now, this batch will be discarded.",
+                                stringResource(R.string.cancel_compression_message),
                                 color = TextSecondary
                             )
                         },
@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity() {
                                 onClick = { showCancelConfirm = false },
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
                             ) {
-                                Text("Keep Compressing", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.keep_compressing), fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel.cancelCompression()
                                 }
                             ) {
-                                Text("Cancel Compression", color = ErrorRed)
+                                Text(stringResource(R.string.cancel_compression), color = ErrorRed)
                             }
                         },
                         containerColor = ObsidianSurface
@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = if (qualityOption == "1080p") "1080p Ultra HD" else "720p HD",
+                                                text = if (qualityOption == "1080p") stringResource(R.string.quality_1080p_ultra_hd) else stringResource(R.string.quality_720p_hd),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = TextPrimary
                                             )
@@ -321,7 +321,7 @@ class MainActivity : ComponentActivity() {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = "Close",
+                                                contentDescription = stringResource(R.string.close),
                                                 tint = Color.White,
                                                 modifier = Modifier.size(22.dp)
                                             )
@@ -392,7 +392,7 @@ class MainActivity : ComponentActivity() {
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "Trim Video ✂️",
+                                                text = stringResource(R.string.trim_video_title),
                                                 style = MaterialTheme.typography.titleLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = TextPrimary
@@ -403,7 +403,7 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
-                                                    contentDescription = "Close",
+                                                    contentDescription = stringResource(R.string.close),
                                                     tint = TextSecondary,
                                                     modifier = Modifier.size(20.dp)
                                                 )
@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
                                         val selectedSec = overallTrimRange.durationSeconds
                                         val partsCount = splitSegments.size
                                         Text(
-                                            text = "Selected: ${"%.1f".format(selectedSec)}s • Auto-splits into $partsCount ${if (partsCount == 1) "Story" else "Stories"}",
+                                            text = stringResource(R.string.trim_selected_summary, "%.1f".format(selectedSec), partsCount, stringResource(if (partsCount == 1) R.string.story else R.string.stories)),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = EmeraldPrimary,
                                             fontWeight = FontWeight.SemiBold
@@ -444,7 +444,7 @@ class MainActivity : ComponentActivity() {
                                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground),
                                             shape = RoundedCornerShape(14.dp)
                                         ) {
-                                            Text("Done", fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.done), fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -500,7 +500,7 @@ class MainActivity : ComponentActivity() {
                                 AlertDialog(
                                     onDismissRequest = { viewModel.cancelCompression() },
                                     icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                                    title = { Text("Compression Failed", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                                    title = { Text(stringResource(R.string.compression_failed), fontWeight = FontWeight.Bold, color = TextPrimary) },
                                     text = { Text(state.message, color = TextSecondary) },
                                     confirmButton = {
                                         Button(
@@ -516,12 +516,12 @@ class MainActivity : ComponentActivity() {
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
                                         ) {
-                                            Text("Retry", fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.retry), fontWeight = FontWeight.Bold)
                                         }
                                     },
                                     dismissButton = {
                                         TextButton(onClick = { viewModel.cancelCompression() }) {
-                                            Text("Dismiss", color = TextSecondary)
+                                            Text(stringResource(R.string.dismiss), color = TextSecondary)
                                         }
                                     },
                                     containerColor = ObsidianSurface
@@ -597,7 +597,7 @@ fun EmptyPickerScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (qualityOption == "1080p") "1080p Ultra HD" else "720p HD",
+                        text = if (qualityOption == "1080p") stringResource(R.string.quality_1080p_ultra_hd) else stringResource(R.string.quality_720p_hd),
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
                     )
@@ -630,14 +630,14 @@ fun EmptyPickerScreen(
             }
 
             Text(
-                text = "Crystal-Clear Status",
+                text = stringResource(R.string.crystal_clear_status),
                 style = MaterialTheme.typography.headlineLarge,
                 color = TextPrimary,
                 textAlign = TextAlign.Center
             )
 
             Text(
-                text = "Compress without blur. Auto-splits your video into consecutive 1080p FHD story parts ready for WhatsApp Status.",
+                text = stringResource(R.string.picker_tagline),
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
@@ -649,9 +649,9 @@ fun EmptyPickerScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FeaturePill(icon = Icons.Default.ElectricBolt, label = "Hardware Fast")
-                FeaturePill(icon = Icons.Default.Lock, label = "100% Offline")
-                FeaturePill(icon = Icons.Default.AutoAwesome, label = "Story Splitter")
+                FeaturePill(icon = Icons.Default.ElectricBolt, label = stringResource(R.string.feature_hardware_fast))
+                FeaturePill(icon = Icons.Default.Lock, label = stringResource(R.string.feature_offline))
+                FeaturePill(icon = Icons.Default.AutoAwesome, label = stringResource(R.string.feature_story_splitter))
             }
         }
 
@@ -677,7 +677,7 @@ fun EmptyPickerScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Reading video…",
+                    text = stringResource(R.string.reading_video),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -685,7 +685,7 @@ fun EmptyPickerScreen(
                 Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Select Video from Gallery",
+                    text = stringResource(R.string.select_video_from_gallery),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )

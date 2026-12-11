@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.service.TranscodeState
 import com.claristatus.app.ui.theme.*
@@ -86,14 +88,14 @@ fun BatchExportSuccessDialog(
                     )
 
                     Text(
-                        text = "All Stories Ready!",
+                        text = stringResource(R.string.all_stories_ready),
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
-                        text = "${batchState.completedParts.size} parts • ${batchState.preset.badgeLabel} • ${"%.1f".format(totalSizeMb)} MB total",
+                        text = stringResource(R.string.batch_summary, batchState.completedParts.size, batchState.preset.badgeLabel, "%.1f".format(totalSizeMb)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         fontSize = 12.sp,
@@ -104,8 +106,7 @@ fun BatchExportSuccessDialog(
                 // WhatsApp Guidance Card (shared, UI pack C2)
                 PostingToStatusGuidanceCard(
                     is1080pAvailable = is1080pAvailable,
-                    availableText = "• Tap '1080p' for pure 1080p via PC Companion.
-• Tap '720p' to share via phone chat in HD.",
+                    availableText = stringResource(R.string.guidance_batch_1080p_available),
                     cornerRadius = 14.dp,
                     borderAlpha = 0.25f,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
@@ -138,13 +139,13 @@ fun BatchExportSuccessDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Part ${segment.partIndex} of ${segment.totalParts}",
+                                        text = stringResource(R.string.part_of_total, segment.partIndex, segment.totalParts),
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
                                     )
                                     Text(
-                                        text = "${"%.1f".format(segment.trimRange.durationSeconds)}s • ${"%.1f".format(sizeMb)} MB",
+                                        text = stringResource(R.string.part_detail, "%.1f".format(segment.trimRange.durationSeconds), "%.1f".format(sizeMb)),
                                         color = TextSecondary,
                                         fontSize = 11.sp
                                     )
@@ -175,7 +176,7 @@ fun BatchExportSuccessDialog(
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
-                                            Text(text = if (isSent) "Sent" else "1080p", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(text = if (isSent) stringResource(R.string.sent) else stringResource(R.string.quality_1080p), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
 
@@ -192,7 +193,7 @@ fun BatchExportSuccessDialog(
                                     ) {
                                         Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(13.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
-                                        Text(text = "720p", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = stringResource(R.string.quality_720p), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -213,7 +214,7 @@ fun BatchExportSuccessDialog(
                     ) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Compress Another Video", fontSize = 12.sp)
+                        Text(text = stringResource(R.string.compress_another_video), fontSize = 12.sp)
                     }
                 }
             }

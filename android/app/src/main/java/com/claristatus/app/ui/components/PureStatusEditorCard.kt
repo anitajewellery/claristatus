@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.data.model.LandscapeFramingMode
 import com.claristatus.app.data.model.RotationAngle
 import com.claristatus.app.data.model.SplitSegment
@@ -55,14 +57,12 @@ fun PureStatusEditorCard(
     modifier: Modifier = Modifier
 ) {
     // Tip Carousel States
-    val tips = remember {
-        listOf(
-            "✨ 1080p Quality: Forward to My Status or use PC Companion for pure 1080p with zero quality loss.",
-            "⚡ Hardware Accelerated: Encodes in seconds with zero battery drain.",
-            "🎨 Rec.709 Color: Eliminates washed-out hues and keeps colors vibrant.",
-            "✂️ Auto-Splitter: Slices your video into consecutive seamless story parts."
-        )
-    }
+    val tips = listOf(
+        stringResource(R.string.tip_1080p_quality),
+        stringResource(R.string.tip_hardware_accelerated),
+        stringResource(R.string.tip_rec709_color),
+        stringResource(R.string.tip_auto_splitter)
+    )
     var currentTipIndex by remember { mutableIntStateOf(0) }
 
     Column(
@@ -97,7 +97,7 @@ fun PureStatusEditorCard(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Previous Tip",
+                        contentDescription = stringResource(R.string.previous_tip),
                         tint = EditorInk,
                         modifier = Modifier.size(16.dp)
                     )
@@ -123,7 +123,7 @@ fun PureStatusEditorCard(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Next Tip",
+                        contentDescription = stringResource(R.string.next_tip),
                         tint = EditorInk,
                         modifier = Modifier.size(16.dp)
                     )
@@ -170,7 +170,7 @@ fun PureStatusEditorCard(
                                     if (segment.thumbnail != null) {
                                         Image(
                                             bitmap = segment.thumbnail.asImageBitmap(),
-                                            contentDescription = "Part ${segment.partIndex}",
+                                            contentDescription = stringResource(R.string.part_number, segment.partIndex),
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -232,7 +232,7 @@ fun PureStatusEditorCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Trim Video",
+                            text = stringResource(R.string.trim_video),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = EditorInkStrong,
@@ -269,7 +269,7 @@ fun PureStatusEditorCard(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Landscape Framing",
+                                        text = stringResource(R.string.landscape_framing),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = EditorInk,
@@ -368,7 +368,7 @@ fun PureStatusEditorCard(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
-                                                    text = "Add \"Rotate Phone\" Intro",
+                                                    text = stringResource(R.string.add_rotate_phone_intro),
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = EditorInkStrong
@@ -378,7 +378,7 @@ fun PureStatusEditorCard(
                                                     color = EditorEmerald
                                                 ) {
                                                     Text(
-                                                        text = "5s",
+                                                        text = stringResource(R.string.intro_duration_badge),
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color.White,
@@ -387,7 +387,7 @@ fun PureStatusEditorCard(
                                                 }
                                             }
                                             Text(
-                                                text = "Part 1 = 5s intro + 25s video (30s status)",
+                                                text = stringResource(R.string.rotate_intro_detail),
                                                 fontSize = 10.sp,
                                                 color = EditorTextMuted
                                             )
@@ -422,7 +422,7 @@ fun PureStatusEditorCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Quality",
+                            text = stringResource(R.string.quality),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = EditorTextLabel,
@@ -460,7 +460,7 @@ fun PureStatusEditorCard(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "Full HD",
+                                            text = stringResource(R.string.full_hd),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = when {
@@ -474,7 +474,7 @@ fun PureStatusEditorCard(
                                             shape = RoundedCornerShape(6.dp)
                                         ) {
                                             Text(
-                                                text = if (is1080pDisabled) "30s only" else "1080p",
+                                                text = if (is1080pDisabled) stringResource(R.string.only_30s) else stringResource(R.string.quality_1080p),
                                                 color = Color.White,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -499,7 +499,7 @@ fun PureStatusEditorCard(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "HD",
+                                            text = stringResource(R.string.hd),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isHd) EditorInkStrong else EditorTextMuted
@@ -509,7 +509,7 @@ fun PureStatusEditorCard(
                                             shape = RoundedCornerShape(6.dp)
                                         ) {
                                             Text(
-                                                text = "720p",
+                                                text = stringResource(R.string.quality_720p),
                                                 color = Color.White,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -531,7 +531,7 @@ fun PureStatusEditorCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Split Time",
+                            text = stringResource(R.string.split_time),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = EditorTextLabel,
@@ -558,7 +558,7 @@ fun PureStatusEditorCard(
                                     color = if (is30s) EditorMutedFill.copy(alpha = 0.45f) else Color.Transparent
                                 ) {
                                     Text(
-                                        text = "30s",
+                                        text = stringResource(R.string.split_30s),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (is30s) EditorInkStrong else EditorTextMuted,
@@ -577,7 +577,7 @@ fun PureStatusEditorCard(
                                     color = if (is60s) EditorMutedFill.copy(alpha = 0.45f) else Color.Transparent
                                 ) {
                                     Text(
-                                        text = "60s",
+                                        text = stringResource(R.string.split_60s),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (is60s) EditorInkStrong else EditorTextMuted,
@@ -619,13 +619,13 @@ fun PureStatusEditorCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = if (isSinglePart) "Compress in $qualityOption" else "Compress All $partCount Stories in $qualityOption",
+                                text = if (isSinglePart) stringResource(R.string.compress_in_quality, qualityOption) else stringResource(R.string.compress_all_stories, partCount, qualityOption),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 color = ObsidianBackground
                             )
                             Text(
-                                text = if (qualityOption == "1080p") "1152×1920 • Rec.709 • 3.2 Mbps" else "768×1280 • Rec.709 • 2.2 Mbps",
+                                text = if (qualityOption == "1080p") stringResource(R.string.compress_spec_1080p) else stringResource(R.string.compress_spec_720p),
                                 fontSize = 11.sp,
                                 color = ObsidianBackground.copy(alpha = 0.8f),
                                 fontWeight = FontWeight.Medium

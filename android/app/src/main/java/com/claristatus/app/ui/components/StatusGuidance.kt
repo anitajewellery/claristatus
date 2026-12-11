@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.ui.theme.*
 
 /**
@@ -41,14 +43,14 @@ fun Share720pGuidanceDialog(
         },
         title = {
             Text(
-                text = "Share in 720p HD",
+                text = stringResource(R.string.share_in_720p_hd),
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
         },
         text = {
             Text(
-                text = "Share to your own chat ('Message yourself') in HD first, then forward to My Status to get 720p!",
+                text = stringResource(R.string.share_720p_guidance),
                 color = TextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
@@ -62,12 +64,12 @@ fun Share720pGuidanceDialog(
                     contentColor = ObsidianBackground
                 )
             ) {
-                Text("Open WhatsApp", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.open_whatsapp), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text(stringResource(R.string.cancel), color = TextSecondary)
             }
         },
         containerColor = ObsidianSurface
@@ -103,7 +105,7 @@ fun PostingToStatusGuidanceCard(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Posting to Status Without Quality Loss",
+                    text = stringResource(R.string.posting_without_quality_loss),
                     fontWeight = FontWeight.Bold,
                     color = EmeraldLight,
                     fontSize = 12.sp
@@ -114,7 +116,7 @@ fun PostingToStatusGuidanceCard(
                 text = if (is1080pAvailable) {
                     availableText
                 } else {
-                    "• Tap '720p' -> send to your own chat in HD -> forward to My Status."
+                    stringResource(R.string.guidance_720p_only)
                 },
                 color = TextSecondary,
                 fontSize = 11.sp,

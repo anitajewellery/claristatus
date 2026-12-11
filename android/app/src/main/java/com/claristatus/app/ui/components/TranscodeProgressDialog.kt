@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.ui.theme.*
 
 @Composable
@@ -44,10 +46,10 @@ fun TranscodeProgressDialog(
         AlertDialog(
             onDismissRequest = { showCancelConfirm = false },
             icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = WarningYellow) },
-            title = { Text("Cancel Compression?", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            title = { Text(stringResource(R.string.cancel_compression_title), fontWeight = FontWeight.Bold, color = TextPrimary) },
             text = {
                 Text(
-                    "Compression is still in progress. If you cancel now, this batch will be discarded.",
+                    stringResource(R.string.cancel_compression_message),
                     color = TextSecondary
                 )
             },
@@ -56,7 +58,7 @@ fun TranscodeProgressDialog(
                     onClick = { showCancelConfirm = false },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
                 ) {
-                    Text("Keep Compressing", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.keep_compressing), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -66,7 +68,7 @@ fun TranscodeProgressDialog(
                         onCancel()
                     }
                 ) {
-                    Text("Cancel Compression", color = ErrorRed)
+                    Text(stringResource(R.string.cancel_compression), color = ErrorRed)
                 }
             },
             containerColor = ObsidianSurface
@@ -91,7 +93,7 @@ fun TranscodeProgressDialog(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Text(
-                    text = if (totalParts > 1) "Compressing Part $currentPart of $totalParts" else "Optimizing for WhatsApp Status",
+                    text = if (totalParts > 1) stringResource(R.string.compressing_part, currentPart, totalParts) else stringResource(R.string.optimizing_for_status),
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
@@ -110,7 +112,7 @@ fun TranscodeProgressDialog(
                         strokeWidth = 8.dp
                     )
                     Text(
-                        text = "$progressPercentage%",
+                        text = stringResource(R.string.progress_percent, progressPercentage),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -129,7 +131,7 @@ fun TranscodeProgressDialog(
                             trackColor = ObsidianCard
                         )
                         Text(
-                            text = "Overall progress: $overallPercentage%",
+                            text = stringResource(R.string.overall_progress, overallPercentage),
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary,
                             textAlign = TextAlign.Center,
@@ -140,7 +142,7 @@ fun TranscodeProgressDialog(
                 }
 
                 Text(
-                    text = "Applying hardware-accelerated H.264 encode with Rec.709 color optimization...",
+                    text = stringResource(R.string.encoding_detail),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center,
@@ -156,7 +158,7 @@ fun TranscodeProgressDialog(
                     border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "Cancel Processing")
+                    Text(text = stringResource(R.string.cancel_processing))
                 }
             }
         }

@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.ui.theme.*
 
@@ -44,7 +46,7 @@ fun TrimSlider(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Trim Selection",
+                    text = stringResource(R.string.trim_selection),
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -55,7 +57,7 @@ fun TrimSlider(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "Duration: ${"%.1f".format(trimRange.durationSeconds)}s",
+                        text = stringResource(R.string.trim_duration, "%.1f".format(trimRange.durationSeconds)),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (trimRange.durationMs <= 30_000L) EmeraldPrimary else BadgeHd,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -99,13 +101,13 @@ fun TrimSlider(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Start: ${trimRange.formatTimestamp(trimRange.startMs)}",
+                    text = stringResource(R.string.trim_start, trimRange.formatTimestamp(trimRange.startMs)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
                 Text(
-                    text = "End: ${trimRange.formatTimestamp(trimRange.endMs)}",
+                    text = stringResource(R.string.trim_end, trimRange.formatTimestamp(trimRange.endMs)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     fontSize = 12.sp
