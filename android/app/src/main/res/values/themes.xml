@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ClariStatus" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Dark only (UI pack C8): dark parent and dark window background so
+         the pre-Compose window matches the forced-dark UI instead of
+         flashing light. Compose also sets bar colours at runtime. -->
+    <style name="Theme.ClariStatus" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#0F141C</item>
     </style>
 </resources>

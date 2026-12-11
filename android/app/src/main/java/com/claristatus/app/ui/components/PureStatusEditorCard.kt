@@ -164,7 +164,7 @@ fun PureStatusEditorCard(
                                     .clickable { onSelectPart(segment) },
                                 shape = RoundedCornerShape(16.dp),
                                 border = BorderStroke(if (isSelected) 3.dp else 1.dp, if (isSelected) borderColor else EditorBorder),
-                                color = EditorInkStrong
+                                color = ObsidianBackground
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     if (segment.thumbnail != null) {
@@ -216,7 +216,7 @@ fun PureStatusEditorCard(
                         .clip(RoundedCornerShape(20.dp))
                         .clickable { onToggleTrimEditor() },
                     shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
+                    color = EditorPanelBackground,
                     shadowElevation = 2.dp,
                     border = BorderStroke(1.dp, EditorBorderLight)
                 ) {
@@ -312,7 +312,7 @@ fun PureStatusEditorCard(
                             // 3 Framing Tabs: Fit, Crop, Rotate
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color.White,
+                                color = EditorInnerSurface,
                                 border = BorderStroke(1.dp, EditorBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -338,7 +338,7 @@ fun PureStatusEditorCard(
                                                     text = mode.label,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) Color.White else EditorTextMuted
+                                                    color = if (isSelected) ObsidianBackground else EditorTextMuted
                                                 )
                                             }
                                         }
@@ -350,7 +350,7 @@ fun PureStatusEditorCard(
                             if (framingMode == LandscapeFramingMode.ROTATE) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
+                                    color = EditorInnerSurface,
                                     border = BorderStroke(1.dp, if (addRotationIntro) EditorEmerald.copy(alpha = 0.5f) else EditorBorderLight),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -381,7 +381,7 @@ fun PureStatusEditorCard(
                                                         text = stringResource(R.string.intro_duration_badge),
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = Color.White,
+                                                        color = ObsidianBackground,
                                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                                     )
                                                 }
@@ -431,7 +431,7 @@ fun PureStatusEditorCard(
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color.White,
+                            color = EditorPanelBackground,
                             border = BorderStroke(1.dp, EditorBorder),
                             modifier = Modifier.fillMaxWidth(0.95f)
                         ) {
@@ -540,7 +540,7 @@ fun PureStatusEditorCard(
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color.White,
+                            color = EditorPanelBackground,
                             border = BorderStroke(1.dp, EditorBorder),
                             modifier = Modifier.fillMaxWidth(0.95f)
                         ) {

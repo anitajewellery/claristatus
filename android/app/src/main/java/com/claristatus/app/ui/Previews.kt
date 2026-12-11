@@ -25,7 +25,7 @@ import java.io.File
 @Preview(showBackground = true)
 @Composable
 private fun EmptyPickerPreview() {
-    ClariStatusTheme(darkTheme = true) {
+    ClariStatusTheme {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -39,7 +39,7 @@ private fun EmptyPickerPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun EditorCardPreview() {
-    ClariStatusTheme(darkTheme = true) {
+    ClariStatusTheme {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -66,7 +66,7 @@ private fun EditorCardPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun TranscodeProgressPreview() {
-    ClariStatusTheme(darkTheme = true) {
+    ClariStatusTheme {
         TranscodeProgressDialog(
             progressPercentage = 40,
             currentPart = 2,
@@ -79,7 +79,7 @@ private fun TranscodeProgressPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun CompanionSendPreview() {
-    ClariStatusTheme(darkTheme = true) {
+    ClariStatusTheme {
         CompanionSendDialog(
             state = CompanionSendUiState(
                 file = File("preview.mp4"),
