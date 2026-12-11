@@ -34,6 +34,13 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Install ffmpeg for walk test clip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Run unit tests
+        working-directory: android
+        run: bash gradlew testDebugUnitTest
+
       - name: Build Debug APK
         working-directory: android
         # gradlew is committed without the executable bit in this repo.
@@ -78,6 +85,8 @@ jobs:
           distinct=$(md5sum emulator_screenshots/*.png 2>/dev/null | awk '{print $1}' | sort -u | wc -l)
           echo "screenshots: total=$total distinct=$distinct"
           cat nav_log.txt || true
+          grep -q "EDITOR_REACHED=1" nav_log.txt || { echo "::error::editor not reached"; exit 1; }
+          grep -q "EDIT_APPLIED=1" nav_log.txt || { echo "::error::edit step not applied"; exit 1; }
           if [ "$distinct" -lt 4 ]; then
             echo "::error::Only $distinct distinct screenshots (< 4) — the walk did not really traverse the app"
             exit 1

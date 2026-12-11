@@ -233,10 +233,15 @@ if command -v ffmpeg >/dev/null 2>&1; then
   if ffmpeg -y -v error -f lavfi -i testsrc=duration=8:size=720x1280:rate=30 \
        -f lavfi -i sine=frequency=440:duration=8 \
        -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/claristatus_test.mp4; then
+    adb shell mkdir -p /sdcard/DCIM/Camera /sdcard/Movies
+    adb push /tmp/claristatus_test.mp4 /sdcard/DCIM/Camera/claristatus_test.mp4 >/dev/null 2>&1
     adb push /tmp/claristatus_test.mp4 /sdcard/Movies/claristatus_test.mp4 >/dev/null 2>&1
     adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-      -d file:///sdcard/Movies/claristatus_test.mp4 >/dev/null 2>&1 || true
-    sleep 3
+      -d file:///sdcard/DCIM/Camera/claristatus_test.mp4 >/dev/null 2>&1 || true
+    adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
+    adb shell cmd media_session list-sessions >/dev/null 2>&1 || true
+    sleep 8
+    adb shell content query --uri content://media/external/video/media --projection _display_name 2>/dev/null | tee -a "$LOG" || true
     VIDEO_PUSHED=1
     log "Test clip generated and pushed (media scan requested)"
   else
@@ -278,8 +283,28 @@ EDITOR_REACHED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
   tap_text "Select Video from Gallery" || tap_frac 500 930
   sleep 3
-  # First grid cell of the photo picker (top-left media item).
-  tap_frac 180 300
+  # First Recent thumbnail centre (below picker header; ~180,730 on
+  # the 720x1280 walk frame). Wait for grid to render first.
+  sleep 3
+  shot 03b_picker_grid; dumpwin 03b_picker_grid
+  # Tap centre of first clickable video thumbnail from dump bounds
+  # (screen size reporting is unreliable on this emulator profile).
+  grab_dump
+  coords=$(python3 - <<'PYEOF'
+import re, sys
+xml = open('/tmp/dump.xml', encoding='utf-8', errors='ignore').read()
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    d = re.search(r'content-desc="([^"]*)"', tag)
+    if d and d.group(1).startswith('Video taken'):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+        if b:
+            print((int(b.group(1))+int(b.group(3)))//2, (int(b.group(2))+int(b.group(4)))//2)
+            sys.exit(0)
+sys.exit(1)
+PYEOF
+  )
+  if [ -n "$coords" ]; then adb shell input tap $coords; log "TAP thumbnail bounds centre -> $coords"; sleep 2; else log "MISS thumbnail node"; tap_frac 164 760; fi
   sleep 4
   grab_dump
   if grep -q "Trim Video" /tmp/dump.xml 2>/dev/null || grep -q "Split Time" /tmp/dump.xml 2>/dev/null; then
@@ -296,6 +321,24 @@ if [ "$VIDEO_PUSHED" = "1" ]; then
     else
       log "BONUS: Trim Video control not tappable from editor"
     fi
+    # Edit step: filter + speed + text, then Apply (runtime proof).
+    EDIT_APPLIED=0
+    if tap_text "Edit"; then
+      sleep 3; shot 06a_edit_dialog; dumpwin 06a_edit_dialog
+      adb shell input swipe 360 900 360 400 300; sleep 2
+      tap_text "Vivid" || true
+      tap_text "1.5x" || true
+      if tap_text "Type a caption"; then adb shell input text "WalkTest"; sleep 1; adb shell input keyevent 4; sleep 1; fi
+      shot 06b_edit_selected; dumpwin 06b_edit_selected
+      adb shell input swipe 360 900 360 400 300; sleep 2
+      if tap_text "Apply edit"; then
+        for i in $(seq 1 18); do sleep 5; grab_dump; grep -q "Edited:" /tmp/dump.xml && { EDIT_APPLIED=1; break; }; done
+      fi
+      shot 06c_edit_applied; dumpwin 06c_edit_applied
+    fi
+    log "EDIT_APPLIED=$EDIT_APPLIED"
+    # Trim after edit (order proof): trim dialog still opens.
+    if tap_text "Trim Video"; then sleep 3; shot 06d_trim_after_edit; dumpwin 06d_trim_after_edit; tap_text "Done" || back; sleep 2; log "TRIM_AFTER_EDIT=1"; else log "TRIM_AFTER_EDIT=0"; fi
     tap_text "720p" || true
     sleep 2
     shot 06_editor_after_quality_tap

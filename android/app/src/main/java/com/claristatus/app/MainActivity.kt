@@ -635,6 +635,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EmptyPickerScreen(
     onPickVideo: () -> Unit,
@@ -645,9 +646,10 @@ fun EmptyPickerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // Top Bar
         Row(
@@ -727,9 +729,9 @@ fun EmptyPickerScreen(
             )
 
             // Feature Badges
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FeaturePill(icon = Icons.Default.ElectricBolt, label = stringResource(R.string.feature_hardware_fast))
                 FeaturePill(icon = Icons.Default.Lock, label = stringResource(R.string.feature_offline))
@@ -798,7 +800,9 @@ fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
-                fontSize = 11.sp
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
