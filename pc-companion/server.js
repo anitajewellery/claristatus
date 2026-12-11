@@ -141,16 +141,38 @@ function publicSendJob(job) {
     };
 }
 
-export function getLocalIpAddress() {
+// Rank an IPv4 address for display/manual entry. Link-local 169.254.0.0/16
+// addresses (assigned when an interface has no DHCP lease) are never the
+// address the phone connects on, but the old first-interface-wins pick
+// happily displayed one while the phone was actually connected via the
+// hotspot interface — so they are excluded outright. Private LAN/hotspot
+// ranges are preferred, most common home/hotspot ranges first.
+function ipPreference(address) {
+    const [a, b] = address.split('.').map(Number);
+    if (a === 169 && b === 254) return -1; // link-local: never display
+    if (a === 192 && b === 168) return 3;
+    if (a === 10) return 2;
+    if (a === 172 && b >= 16 && b <= 31) return 1;
+    return 0;
+}
+
+export function getLocalIpAddresses() {
+    const candidates = [];
     const interfaces = os.networkInterfaces();
     for (const name of Object.keys(interfaces)) {
         for (const iface of interfaces[name]) {
-            if (iface.family === 'IPv4' && !iface.internal) {
-                return iface.address;
+            if (iface.family === 'IPv4' && !iface.internal && ipPreference(iface.address) >= 0) {
+                candidates.push(iface.address);
             }
         }
     }
-    return '127.0.0.1';
+    // Stable sort: preference descending, original interface order kept
+    // within the same preference.
+    return candidates.sort((x, y) => ipPreference(y) - ipPreference(x));
+}
+
+export function getLocalIpAddress() {
+    return getLocalIpAddresses()[0] || '127.0.0.1';
 }
 
 export function getCompanionStatus() {
@@ -163,6 +185,7 @@ export function getCompanionStatus() {
         service: 'ClariStatus-PC-Companion',
         name: os.hostname(),
         localIp: getLocalIpAddress(),
+        localIps: getLocalIpAddresses(),
         port: PORT,
         isWhatsAppConnected: isConnected,
         linkedPhone: linkedPhone || config.phone || null,
@@ -462,7 +485,28 @@ export function startCompanionServer(callbacks = {}) {
                         if (!currentSock) {
                             throw new Error('WhatsApp disconnected before the video could be sent. Please reconnect and send again.');
                         }
-                        const recipientJid = `${targetPhone}@s.whatsapp.net`;
+                        // Masked: full numbers never go to the console/log.
+                        console.log(`[Companion] Delivering video to number ending ${targetPhone.slice(-4)}`);
+                        let recipientJid = `${targetPhone}@s.whatsapp.net`;
+                        // Verify the recipient exists on WhatsApp before
+                        // sending: a wrong/unregistered number otherwise
+                        // fails deep inside Baileys session setup with a
+                        // raw "bad-request" that means nothing to the user.
+                        // A verification *error* (network hiccup) must not
+                        // block the send — only a definite "not exists".
+                        if (typeof currentSock.onWhatsApp === 'function') {
+                            try {
+                                const [result] = await currentSock.onWhatsApp(targetPhone);
+                                if (result && result.exists === false) {
+                                    throw new Error("That number doesn't appear to be on WhatsApp — check the country code and digits.");
+                                }
+                                // Prefer the JID WhatsApp resolved (LID-safe).
+                                if (result?.jid) recipientJid = result.jid;
+                            } catch (verifyErr) {
+                                if (verifyErr.message?.startsWith("That number doesn't appear")) throw verifyErr;
+                                console.warn('[Companion] Number verification failed, sending anyway:', verifyErr.message);
+                            }
+                        }
                         await Promise.race([
                             currentSock.sendMessage(recipientJid, {
                                 video: videoBuffer,
@@ -487,7 +531,11 @@ export function startCompanionServer(callbacks = {}) {
                     } catch (err) {
                         console.error('[Companion] Error delivering video:', err);
                         job.status = 'failed';
-                        job.error = err.message || 'Failed to send video via WhatsApp';
+                        // Raw Baileys protocol errors ("bad-request") are
+                        // meaningless on the phone; translate the known one.
+                        job.error = /bad-request/i.test(err.message || '')
+                            ? "WhatsApp rejected the send. Check the recipient number is correct and on WhatsApp, then try again."
+                            : (err.message || 'Failed to send video via WhatsApp');
                         eventListeners.onUploadEvent({
                             type: 'upload_error',
                             stage: 'failed',
@@ -551,9 +599,10 @@ export function startCompanionServer(callbacks = {}) {
         res.json(publicSendJob(job));
     });
 
-    const localIp = getLocalIpAddress();
+    const localIps = getLocalIpAddresses();
     const serverInstance = app.listen(PORT, '0.0.0.0', () => {
-        console.log(`[Companion] Server running on http://${localIp}:${PORT}`);
+        console.log(`[Companion] Server running on http://${localIps[0] || '127.0.0.1'}:${PORT}` +
+            (localIps.length > 1 ? ` (also reachable on: ${localIps.slice(1).join(', ')})` : ''));
         startWhatsAppClient();
         startDiscoveryService({ port: PORT, getStatus: getCompanionStatus });
     });
