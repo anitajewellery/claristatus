@@ -79,6 +79,10 @@ fun RustPostDialog(
     var audienceRaw by remember { mutableStateOf("") }
     var posting by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Parts that already landed this dialog session. Retry resumes from
+    // the first unposted part; posted parts are never re-sent (duplicate
+    // statuses). Remember-only: rotation loses it, known limitation.
+    var postedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
@@ -114,8 +118,9 @@ fun RustPostDialog(
     val failClosed = kv(audienceRaw, "fail_closed") != "false"
     val audienceMode = kv(audienceRaw, "audience_mode") ?: "unknown"
     val audienceCount = kv(audienceRaw, "audience_user_count") ?: "?"
+    val allPosted = parts.isNotEmpty() && postedParts.size >= parts.size
     val canPost = !libMissing && !posting && connected &&
-        audienceObserved && !failClosed
+        audienceObserved && !failClosed && !allPosted
 
     Dialog(onDismissRequest = { if (!posting) onDismiss() }) {
         Surface(
@@ -228,17 +233,20 @@ fun RustPostDialog(
                     Button(
                         onClick = {
                             posting = true
-                            results = emptyList()
                             scope.launch {
-                                val out = mutableListOf<String>()
-                                // Sequential, in part order; stop at the
-                                // first failure so a retry never duplicates
-                                // a part that already landed.
+                                val out = results.toMutableList()
+                                // Sequential, in part order, resuming from
+                                // the first unposted part; stop at the
+                                // first failure. Posted parts are skipped
+                                // so a retry never duplicates one that
+                                // already landed.
                                 for ((index, part) in parts.withIndex()) {
+                                    if (index in postedParts) continue
                                     val evidence = postPart(context, part)
                                     out += "Part ${index + 1}/${parts.size}: $evidence"
                                     results = out.toList()
                                     if (evidence.startsWith("error")) break
+                                    postedParts = postedParts + index
                                 }
                                 posting = false
                             }
@@ -252,7 +260,13 @@ fun RustPostDialog(
                         )
                     ) {
                         Text(
-                            if (posting) "Posting…" else "Post to Status",
+                            when {
+                                posting -> "Posting…"
+                                allPosted -> "Posted"
+                                postedParts.isNotEmpty() ->
+                                    "Resume posting (part ${postedParts.size + 1}/${parts.size})"
+                                else -> "Post to Status"
+                            },
                             fontWeight = FontWeight.Bold
                         )
                     }

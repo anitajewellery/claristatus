@@ -132,6 +132,31 @@ fn audience_mode_name(
     }
 }
 
+/// Recipient derivation shared by the post gate and counts reporting:
+/// user parts of user_jid, empty local-parts dropped, deduped in order.
+/// Counts must use this filtered count, not raw user_jid.len(), or a
+/// degenerate allow_list like [""] would report fail_closed=false while
+/// the gate refuses it.
+fn allow_list_recipients(user_jid: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    user_jid
+        .iter()
+        .map(|j| j.split('@').next().unwrap_or(j.as_str()).to_string())
+        .filter(|u| !u.is_empty() && seen.insert(u.clone()))
+        .collect()
+}
+
+/// Counts-reporting twin of audience_gate: fail_closed=false ONLY for an
+/// observed allow_list with at least one filtered recipient, exactly the
+/// case the post gate accepts. Contacts/deny/unknown/custom/close-friends/
+/// none and empty-or-degenerate allow_list all report fail_closed=true so
+/// the UI can never enable Post for a mode the native gate would refuse.
+/// `recipient_count` must be allow_list_recipients(...).len(), not the
+/// raw user_jid length.
+fn audience_fail_closed(mode: &str, recipient_count: usize) -> bool {
+    mode != "allow_list" || recipient_count == 0
+}
+
 /// Fail-closed send gate + recipient derivation (combined app, 11 Dec).
 /// Android supplies NO recipients: native derives them from the observed
 /// audience so no JID crosses JNI and no manual entry exists. Only
@@ -151,13 +176,7 @@ fn audience_gate(
     };
     match audience_mode_name(action) {
         "allow_list" => {
-            let mut seen = HashSet::new();
-            let recipients: Vec<String> = action
-                .user_jid
-                .iter()
-                .map(|j| j.split('@').next().unwrap_or(j.as_str()).to_string())
-                .filter(|u| !u.is_empty() && seen.insert(u.clone()))
-                .collect();
+            let recipients = allow_list_recipients(&action.user_jid);
             if recipients.is_empty() {
                 Err("audience allow_list empty; refusing to post fail-closed".to_string())
             } else {
@@ -550,7 +569,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeAudienceCounts(
                 g.contact_sync_requests,
                 g.status_privacy_updates,
                 g.status_privacy_full_sync_updates,
-                !matches!(mode, "contacts" | "allow_list" | "deny_list"),
+                audience_fail_closed(mode, allow_list_recipients(&action.user_jid).len()),
             )
         }
     };
@@ -720,6 +739,40 @@ mod tests {
         assert!(audience_gate(Some(&deny)).is_err());
         let contacts = action(known(StatusDistributionMode::CONTACTS), &[]);
         assert!(audience_gate(Some(&contacts)).is_err());
+    }
+
+    #[test]
+    fn audience_counts_fail_closed_matches_gate() {
+        // Only observed allow_list with a filtered recipient may report
+        // fail_closed=false.
+        assert!(!audience_fail_closed("allow_list", 1));
+        assert!(audience_fail_closed("allow_list", 0));
+        for mode in ["contacts", "deny_list", "unknown", "custom_list", "close_friends", "none"] {
+            assert!(audience_fail_closed(mode, 3), "{mode} must fail closed");
+        }
+        // Degenerate allow_lists: raw user_jid is non-empty but filtering
+        // (empty local-parts dropped, deduped) leaves no recipients, so
+        // counts must fail closed exactly like the gate refuses.
+        for users in [&[""][..], &["@s.whatsapp.net"][..], &["", "@s.whatsapp.net"][..]] {
+            let a = action(known(StatusDistributionMode::ALLOW_LIST), users);
+            assert_eq!(allow_list_recipients(&a.user_jid).len(), 0, "{users:?}");
+            assert!(audience_fail_closed(
+                "allow_list",
+                allow_list_recipients(&a.user_jid).len()
+            ));
+            assert!(audience_gate(Some(&a)).is_err());
+        }
+        // Duplicates collapse to one recipient; counts and gate agree.
+        let dup = action(
+            known(StatusDistributionMode::ALLOW_LIST),
+            &["15550000001@s.whatsapp.net", "15550000001@s.whatsapp.net", ""],
+        );
+        assert_eq!(allow_list_recipients(&dup.user_jid).len(), 1);
+        assert!(!audience_fail_closed(
+            "allow_list",
+            allow_list_recipients(&dup.user_jid).len()
+        ));
+        assert!(audience_gate(Some(&dup)).is_ok());
     }
 
     #[test]
