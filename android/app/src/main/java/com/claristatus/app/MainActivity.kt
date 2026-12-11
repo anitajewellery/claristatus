@@ -728,9 +728,9 @@ fun EmptyPickerScreen(
             )
 
             // Feature Badges
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FeaturePill(icon = Icons.Default.ElectricBolt, label = stringResource(R.string.feature_hardware_fast))
                 FeaturePill(icon = Icons.Default.Lock, label = stringResource(R.string.feature_offline))

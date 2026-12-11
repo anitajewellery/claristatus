@@ -233,10 +233,15 @@ if command -v ffmpeg >/dev/null 2>&1; then
   if ffmpeg -y -v error -f lavfi -i testsrc=duration=8:size=720x1280:rate=30 \
        -f lavfi -i sine=frequency=440:duration=8 \
        -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/claristatus_test.mp4; then
+    adb shell mkdir -p /sdcard/DCIM/Camera /sdcard/Movies
+    adb push /tmp/claristatus_test.mp4 /sdcard/DCIM/Camera/claristatus_test.mp4 >/dev/null 2>&1
     adb push /tmp/claristatus_test.mp4 /sdcard/Movies/claristatus_test.mp4 >/dev/null 2>&1
     adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-      -d file:///sdcard/Movies/claristatus_test.mp4 >/dev/null 2>&1 || true
-    sleep 3
+      -d file:///sdcard/DCIM/Camera/claristatus_test.mp4 >/dev/null 2>&1 || true
+    adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
+    adb shell cmd media_session list-sessions >/dev/null 2>&1 || true
+    sleep 8
+    adb shell content query --uri content://media/external/video/media --projection _display_name 2>/dev/null | tee -a "$LOG" || true
     VIDEO_PUSHED=1
     log "Test clip generated and pushed (media scan requested)"
   else
