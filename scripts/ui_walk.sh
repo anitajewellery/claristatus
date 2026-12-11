@@ -10,12 +10,56 @@
 # video, so the walk makes ONE best-effort attempt with a generated
 # test clip pushed to the device; if the editor is not reached it logs
 # that plainly instead of faking steps.
-PKG=com.claristatus.app.debug
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 mkdir -p emulator_screenshots emulator_dumps
 LOG=nav_log.txt
 : > "$LOG"
 log() { echo "$1" | tee -a "$LOG"; }
+
+# Resolve the applicationId from the built APK itself. The debug
+# suffix differs per branch (".debug" on main, ".combined" on the
+# combined-post stack), so hardcoding the package silently launches
+# nothing and the walk photographs the launcher. Fail hard if the
+# package cannot be read from the APK.
+resolve_pkg() {
+  if [ ! -f "$APK" ]; then
+    log "ERROR: APK not found at $APK"
+    return 1
+  fi
+  local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+  # Candidate tools, most preferred first: PATH, then SDK locations.
+  # Try each until one yields a valid package, so a broken tool on
+  # PATH cannot mask a working one in the SDK.
+  local candidates=() cand tool
+  for cand in apkanalyzer aapt2 aapt; do
+    command -v "$cand" >/dev/null 2>&1 && candidates+=("$cand")
+  done
+  if [ -n "$sdk" ]; then
+    cand=$(ls "$sdk"/build-tools/*/aapt2 "$sdk"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
+    [ -n "$cand" ] && candidates+=("$cand")
+    cand=$(ls "$sdk"/cmdline-tools/*/bin/apkanalyzer "$sdk"/tools/bin/apkanalyzer 2>/dev/null | sort -V | tail -1)
+    [ -n "$cand" ] && candidates+=("$cand")
+  fi
+  if [ "${#candidates[@]}" -eq 0 ]; then
+    log "ERROR: no apkanalyzer/aapt2/aapt found to read package from $APK"
+    return 1
+  fi
+  for tool in "${candidates[@]}"; do
+    case "$(basename "$tool")" in
+      apkanalyzer) PKG=$("$tool" manifest application-id "$APK" 2>/dev/null | tr -d '[:space:]') ;;
+      *) PKG=$("$tool" dump badging "$APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1) ;;
+    esac
+    if printf '%s' "$PKG" | grep -qE '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$'; then
+      log "Resolved package from APK badging ($tool): $PKG"
+      return 0
+    fi
+    log "Package lookup via $tool failed (got '$PKG') — trying next tool"
+  done
+  log "ERROR: could not resolve a valid package from $APK"
+  return 1
+}
+PKG=""
+resolve_pkg || exit 1
 
 shot() {
   dismiss_anr || true
@@ -79,8 +123,21 @@ wait_for_app() {
     sleep 5
     i=$((i + 1))
   done
-  log "APP NOT READY after 60s — continuing anyway, screenshots will show why"
+  log "APP NOT READY after 60s — failing the walk (package $PKG never showed the picker)"
   return 1
+}
+
+# Launch the app, logging the resolved package and the am start
+# result. adb shell exits 0 even when am reports an error (e.g. the
+# component does not exist), so inspect the output text too.
+launch_app() {
+  local out
+  out=$(adb shell am start -n "$PKG/com.claristatus.app.MainActivity" 2>&1)
+  log "am start $PKG/com.claristatus.app.MainActivity -> $out"
+  case "$out" in
+    *Error*|*error*) log "ERROR: am start failed for $PKG"; return 1 ;;
+  esac
+  return 0
 }
 
 # Tap the first on-screen element whose text or content-desc equals
@@ -164,9 +221,19 @@ else
 fi
 
 # ---- Launch & picker screen ----
-adb shell am start -n $PKG/com.claristatus.app.MainActivity
+if ! launch_app; then
+  shot 00_launch_failed
+  dumpwin 00_launch_failed
+  log "WALK FAILED: could not launch $PKG"
+  exit 1
+fi
 sleep 7
-wait_for_app || true
+if ! wait_for_app; then
+  shot 00_app_not_ready
+  dumpwin 00_app_not_ready
+  log "WALK FAILED: app never became ready"
+  exit 1
+fi
 dismiss_permission
 shot 01_picker
 dumpwin 01_picker
@@ -230,9 +297,21 @@ sleep 3
 adb shell settings put system font_scale 1.3
 adb shell am force-stop $PKG
 sleep 1
-adb shell am start -n $PKG/com.claristatus.app.MainActivity
+if ! launch_app; then
+  shot 00_launch_failed_font130
+  dumpwin 00_launch_failed_font130
+  log "WALK FAILED: could not relaunch $PKG at font_scale 1.3"
+  adb shell settings put system font_scale 1.0
+  exit 1
+fi
 sleep 6
-wait_for_app || true
+if ! wait_for_app; then
+  shot 00_app_not_ready_font130
+  dumpwin 00_app_not_ready_font130
+  log "WALK FAILED: app never became ready at font_scale 1.3"
+  adb shell settings put system font_scale 1.0
+  exit 1
+fi
 shot 08_picker_font130
 adb shell settings put system font_scale 1.0
 
