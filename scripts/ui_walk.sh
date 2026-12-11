@@ -296,6 +296,22 @@ if [ "$VIDEO_PUSHED" = "1" ]; then
     else
       log "BONUS: Trim Video control not tappable from editor"
     fi
+    # Edit step: filter + speed + text, then Apply (runtime proof).
+    EDIT_APPLIED=0
+    if tap_text "Edit"; then
+      sleep 3; shot 06a_edit_dialog; dumpwin 06a_edit_dialog
+      tap_text "Vivid" || true
+      tap_text "1.5x" || true
+      if tap_text "Type a caption"; then adb shell input text "WalkTest"; sleep 1; adb shell input keyevent 4; sleep 1; fi
+      shot 06b_edit_selected; dumpwin 06b_edit_selected
+      if tap_text "Apply edit"; then
+        for i in $(seq 1 18); do sleep 5; grab_dump; grep -q "Edited:" /tmp/dump.xml && { EDIT_APPLIED=1; break; }; done
+      fi
+      shot 06c_edit_applied; dumpwin 06c_edit_applied
+    fi
+    log "EDIT_APPLIED=$EDIT_APPLIED"
+    # Trim after edit (order proof): trim dialog still opens.
+    if tap_text "Trim Video"; then sleep 3; shot 06d_trim_after_edit; dumpwin 06d_trim_after_edit; tap_text "Done" || back; sleep 2; log "TRIM_AFTER_EDIT=1"; else log "TRIM_AFTER_EDIT=0"; fi
     tap_text "720p" || true
     sleep 2
     shot 06_editor_after_quality_tap
