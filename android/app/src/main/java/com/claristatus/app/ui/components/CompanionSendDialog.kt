@@ -10,8 +10,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -102,7 +106,12 @@ fun CompanionSendDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("🟢", fontSize = 16.sp)
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Connected",
+                                tint = SuccessGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Connected: ${discoveredPc?.name}",
@@ -118,7 +127,6 @@ fun CompanionSendDialog(
                             }
                             IconButton(
                                 onClick = onScanAgain,
-                                modifier = Modifier.size(28.dp),
                                 enabled = !state.isSending && !state.isSearchingCompanion
                             ) {
                                 Icon(
@@ -230,11 +238,24 @@ fun CompanionSendDialog(
                             .clickable { onToggleManualIp() },
                         horizontalArrangement = Arrangement.End
                     ) {
-                        Text(
-                            text = if (state.showManualIp) "Hide Manual IP" else "⚙️ Change IP manually",
-                            color = TextSecondary,
-                            fontSize = 11.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!state.showManualIp) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = if (state.showManualIp) "Hide Manual IP" else "Change IP manually",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
 
@@ -264,12 +285,23 @@ fun CompanionSendDialog(
                         .clickable { onToggleHotspotHelp() },
                     horizontalArrangement = Arrangement.End
                 ) {
-                    Text(
-                        text = if (state.showHotspotHelp) "▲ Hide Hotspot Guide" else "💡 Router blocking? Use Mobile Hotspot",
-                        color = EmeraldPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.showHotspotHelp) Icons.Default.KeyboardArrowUp else Icons.Default.Lightbulb,
+                            contentDescription = null,
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (state.showHotspotHelp) "Hide Hotspot Guide" else "Router blocking? Use Mobile Hotspot",
+                            color = EmeraldPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 // 2. Mobile Hotspot Assistance Card (shown if toggled or on connection error)
@@ -288,7 +320,12 @@ fun CompanionSendDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("💡", fontSize = 14.sp)
+                                Icon(
+                                    imageVector = Icons.Default.Lightbulb,
+                                    contentDescription = null,
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
                                 Text(
                                     text = "100% Reliable Fix: Mobile Hotspot",
                                     fontWeight = FontWeight.Bold,
@@ -300,7 +337,7 @@ fun CompanionSendDialog(
                                 text = "If your home Wi-Fi router isolates devices:\n" +
                                         "1. Turn on Mobile Hotspot on this phone.\n" +
                                         "2. Connect your PC's Wi-Fi to your phone's hotspot.\n" +
-                                        "3. Tap 'Scan Again 🔄' above — it will auto-detect your PC!",
+                                        "3. Tap 'Scan Again' above — it will auto-detect your PC!",
                                 color = TextSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp

@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
                             // 1. Initial State: Empty / Picker Screen
                             EmptyPickerScreen(
                                 isLoadingMetadata = isLoadingMetadata,
+                                qualityOption = qualityOption,
                                 onPickVideo = {
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -300,7 +301,7 @@ class MainActivity : ComponentActivity() {
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "1080p Ultra HD",
+                                                text = if (qualityOption == "1080p") "1080p Ultra HD" else "720p HD",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = TextPrimary
                                             )
@@ -310,7 +311,7 @@ class MainActivity : ComponentActivity() {
                                     // Red circular Close (X) button
                                     Surface(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
                                             .clickable { viewModel.reset() },
                                         color = Color(0xFFEF4444),
@@ -397,8 +398,7 @@ class MainActivity : ComponentActivity() {
                                             )
 
                                             IconButton(
-                                                onClick = { viewModel.toggleTrimEditor(false) },
-                                                modifier = Modifier.size(32.dp)
+                                                onClick = { viewModel.toggleTrimEditor(false) }
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
@@ -555,7 +555,8 @@ class MainActivity : ComponentActivity() {
 fun EmptyPickerScreen(
     onPickVideo: () -> Unit,
     modifier: Modifier = Modifier,
-    isLoadingMetadata: Boolean = false
+    isLoadingMetadata: Boolean = false,
+    qualityOption: String = "1080p"
 ) {
     Column(
         modifier = modifier
@@ -594,7 +595,7 @@ fun EmptyPickerScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "1080p Ultra HD",
+                        text = if (qualityOption == "1080p") "1080p Ultra HD" else "720p HD",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
                     )

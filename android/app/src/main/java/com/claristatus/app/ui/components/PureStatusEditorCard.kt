@@ -93,8 +93,7 @@ fun PureStatusEditorCard(
                 IconButton(
                     onClick = {
                         currentTipIndex = if (currentTipIndex > 0) currentTipIndex - 1 else tips.size - 1
-                    },
-                    modifier = Modifier.size(28.dp)
+                    }
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -120,8 +119,7 @@ fun PureStatusEditorCard(
                 IconButton(
                     onClick = {
                         currentTipIndex = if (currentTipIndex < tips.size - 1) currentTipIndex + 1 else 0
-                    },
-                    modifier = Modifier.size(28.dp)
+                    }
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
