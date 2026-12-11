@@ -30,6 +30,8 @@ It allows the **ClariStatus Android App** to upload compressed videos directly t
 
 Prerequisites: Node.js 18+ ([Download Node.js](https://nodejs.org/)).
 
+> **Baileys version matters:** the companion requires `@whiskeysockets/baileys` **7.x** (pinned in `package.json`). Older 6.x releases fail every send with a raw `bad-request` error since WhatsApp's LID identity migration — if you see that error, run `npm install` to pick up the pinned version.
+
 ```bash
 cd pc-companion
 
