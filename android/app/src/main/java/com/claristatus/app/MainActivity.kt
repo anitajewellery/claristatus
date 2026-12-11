@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 val durationError by viewModel.durationError.collectAsState()
                 val metadataError by viewModel.metadataError.collectAsState()
                 val showTrimEditor by viewModel.showTrimEditor.collectAsState()
+                val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
@@ -92,17 +93,40 @@ class MainActivity : ComponentActivity() {
 
                 val activity = context as? ComponentActivity
                 var lastBackPressTime by remember { mutableLongStateOf(0L) }
+                var showCancelConfirm by remember { mutableStateOf(false) }
+
+                // If compression ends while the confirm dialog is up, the
+                // dialog goes away with it instead of lingering (A4).
+                LaunchedEffect(transcodeState) {
+                    if (transcodeState !is TranscodeState.Processing) {
+                        showCancelConfirm = false
+                    }
+                }
 
                 BackHandler {
-                    if (selectedUri != null) {
-                        viewModel.reset()
-                    } else {
-                        val currentTime = System.currentTimeMillis()
-                        if (currentTime - lastBackPressTime < 2000L) {
-                            activity?.finish()
-                        } else {
-                            lastBackPressTime = currentTime
-                            Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
+                    when {
+                        // Back during compression must not silently cancel
+                        // the batch (A4): ask first. The progress dialog
+                        // blocks its own dismissal, but this handler is
+                        // what used to kill the job underneath it.
+                        transcodeState is TranscodeState.Processing -> {
+                            showCancelConfirm = true
+                        }
+                        // A companion send already on the wire can't be
+                        // cancelled from here, and reset() would strand
+                        // its result with no UI to show it on (A4).
+                        isCompanionSendInFlight -> {
+                            Toast.makeText(context, "Sending via PC — please wait", Toast.LENGTH_SHORT).show()
+                        }
+                        selectedUri != null -> viewModel.reset()
+                        else -> {
+                            val currentTime = System.currentTimeMillis()
+                            if (currentTime - lastBackPressTime < 2000L) {
+                                activity?.finish()
+                            } else {
+                                lastBackPressTime = currentTime
+                                Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -161,6 +185,43 @@ class MainActivity : ComponentActivity() {
                                 Text("Dismiss", color = TextSecondary)
                             }
                         }
+                    )
+                }
+
+                // Confirm-cancel dialog (UI pack A4): Back during
+                // compression asks instead of silently cancelling.
+                // Confirming cancels the batch and returns to the editor,
+                // same as the progress dialog's own Cancel.
+                if (showCancelConfirm && transcodeState is TranscodeState.Processing) {
+                    AlertDialog(
+                        onDismissRequest = { showCancelConfirm = false },
+                        icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = WarningYellow) },
+                        title = { Text("Cancel Compression?", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = {
+                            Text(
+                                "Compression is still in progress. If you cancel now, this batch will be discarded.",
+                                color = TextSecondary
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = { showCancelConfirm = false },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
+                            ) {
+                                Text("Keep Compressing", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    showCancelConfirm = false
+                                    viewModel.cancelCompression()
+                                }
+                            ) {
+                                Text("Cancel Compression", color = ErrorRed)
+                            }
+                        },
+                        containerColor = ObsidianSurface
                     )
                 }
 
@@ -421,15 +482,39 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             is TranscodeState.Error -> {
+                                // Themed like the other dialogs (A5), with a
+                                // Retry (C4): the batch inputs are still in
+                                // the ViewModel, so Retry re-runs the same
+                                // compression instead of OK -> editor ->
+                                // Compress again.
                                 AlertDialog(
                                     onDismissRequest = { viewModel.cancelCompression() },
-                                    title = { Text("Compression Failed") },
-                                    text = { Text(state.message) },
+                                    icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
+                                    title = { Text("Compression Failed", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                                    text = { Text(state.message, color = TextSecondary) },
                                     confirmButton = {
-                                        Button(onClick = { viewModel.cancelCompression() }) {
-                                            Text("OK")
+                                        Button(
+                                            onClick = {
+                                                // False only if the inputs are
+                                                // gone (e.g. re-attached after
+                                                // process death): fall back to
+                                                // dismissing instead of a dead
+                                                // Retry tap.
+                                                if (!viewModel.startBatchCompression(context)) {
+                                                    viewModel.cancelCompression()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
+                                        ) {
+                                            Text("Retry", fontWeight = FontWeight.Bold)
                                         }
-                                    }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { viewModel.cancelCompression() }) {
+                                            Text("Dismiss", color = TextSecondary)
+                                        }
+                                    },
+                                    containerColor = ObsidianSurface
                                 )
                             }
                             else -> { /* Idle or Cancelled */ }
