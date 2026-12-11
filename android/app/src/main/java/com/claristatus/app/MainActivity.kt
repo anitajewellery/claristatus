@@ -545,6 +545,8 @@ class MainActivity : ComponentActivity() {
                         onToggleHotspotHelp = { viewModel.toggleCompanionHotspotHelp() },
                         onScanAgain = { viewModel.triggerCompanionScan() },
                         onSend = { viewModel.sendCompanionFromDialog(context) },
+                        onRetryInterrupted = { viewModel.retryInterruptedSend(context) },
+                        onDiscardInterrupted = { viewModel.discardInterruptedSend() },
                         onDismiss = { viewModel.dismissCompanionSendDialog() }
                     )
                 }
