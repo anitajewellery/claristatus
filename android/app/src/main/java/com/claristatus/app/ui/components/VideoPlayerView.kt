@@ -30,6 +30,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.ui.theme.ObsidianCard
 import kotlinx.coroutines.delay
@@ -124,7 +126,7 @@ fun VideoPlayerView(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
+                        contentDescription = stringResource(R.string.play),
                         tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )

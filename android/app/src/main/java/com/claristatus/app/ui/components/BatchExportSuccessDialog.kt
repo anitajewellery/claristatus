@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
@@ -23,6 +22,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.service.TranscodeState
 import com.claristatus.app.ui.theme.*
@@ -35,6 +36,9 @@ fun BatchExportSuccessDialog(
     // Opens the companion send dialog, whose state lives in the
     // ViewModel so it survives rotation (UI pack B1).
     onSendViaCompanion: (File) -> Unit,
+    // Per-part delivered state (UI pack C3), backed by ViewModel state
+    // so it survives dismissal/reopen. Only delivered parts return true.
+    isPartSent: (File) -> Boolean = { false },
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
@@ -43,54 +47,15 @@ fun BatchExportSuccessDialog(
 
     var targetFileFor720pPrompt by remember { mutableStateOf<File?>(null) }
 
-    // 720p WhatsApp Chat Guidance Dialog
+    // 720p WhatsApp Chat Guidance Dialog (shared, UI pack C2)
     if (targetFileFor720pPrompt != null) {
-        AlertDialog(
-            onDismissRequest = { targetFileFor720pPrompt = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Smartphone,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(32.dp)
-                )
+        Share720pGuidanceDialog(
+            onConfirm = {
+                val file = targetFileFor720pPrompt
+                targetFileFor720pPrompt = null
+                if (file != null) onShareSinglePart(file)
             },
-            title = {
-                Text(
-                    text = "Share in 720p HD",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = "Share to your own chat ('Message yourself') in HD first, then forward to My Status to get 720p!",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val file = targetFileFor720pPrompt
-                        targetFileFor720pPrompt = null
-                        if (file != null) onShareSinglePart(file)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = ObsidianBackground
-                    )
-                ) {
-                    Text("Open WhatsApp", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { targetFileFor720pPrompt = null }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = ObsidianSurface
+            onDismiss = { targetFileFor720pPrompt = null }
         )
     }
 
@@ -123,14 +88,14 @@ fun BatchExportSuccessDialog(
                     )
 
                     Text(
-                        text = "All Stories Ready!",
+                        text = stringResource(R.string.all_stories_ready),
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
-                        text = "${batchState.completedParts.size} parts • ${batchState.preset.badgeLabel} • ${"%.1f".format(totalSizeMb)} MB total",
+                        text = stringResource(R.string.batch_summary, batchState.completedParts.size, batchState.preset.badgeLabel, "%.1f".format(totalSizeMb)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         fontSize = 12.sp,
@@ -138,47 +103,14 @@ fun BatchExportSuccessDialog(
                     )
                 }
 
-                // WhatsApp Guidance Card
-                Surface(
-                    color = EmeraldPrimary.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                // WhatsApp Guidance Card (shared, UI pack C2)
+                PostingToStatusGuidanceCard(
+                    is1080pAvailable = is1080pAvailable,
+                    availableText = stringResource(R.string.guidance_batch_1080p_available),
+                    cornerRadius = 14.dp,
+                    borderAlpha = 0.25f,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = EmeraldLight,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Posting to Status Without Quality Loss",
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldLight,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Text(
-                            text = if (is1080pAvailable) {
-                                "• Tap '1080p' for pure 1080p via PC Companion.\n• Tap '720p' to share via phone chat in HD."
-                            } else {
-                                "• Tap '720p' -> send to your own chat in HD -> forward to My Status."
-                            },
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
+                )
 
                 // List of parts with individual 1080p (if <=30s) and 720p buttons
                 LazyColumn(
@@ -207,23 +139,29 @@ fun BatchExportSuccessDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Part ${segment.partIndex} of ${segment.totalParts}",
+                                        text = stringResource(R.string.part_of_total, segment.partIndex, segment.totalParts),
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
                                     )
                                     Text(
-                                        text = "${"%.1f".format(segment.trimRange.durationSeconds)}s • ${"%.1f".format(sizeMb)} MB",
+                                        text = stringResource(R.string.part_detail, "%.1f".format(segment.trimRange.durationSeconds), "%.1f".format(sizeMb)),
                                         color = TextSecondary,
                                         fontSize = 11.sp
                                     )
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    // 1080p PC Companion Button (Only shown if 1080p is available / duration <= 30s)
+                                    // 1080p PC Companion Button (Only shown if 1080p is available / duration <= 30s).
+                                    // Once the companion confirms delivery the
+                                    // part shows a checkmark and re-send is
+                                    // disabled (UI pack C3); the 720p phone
+                                    // route stays available.
                                     if (is1080pAvailable) {
+                                        val isSent = file != null && isPartSent(file)
                                         Button(
                                             onClick = { if (file != null) onSendViaCompanion(file) },
+                                            enabled = !isSent,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = EmeraldPrimary,
                                                 contentColor = ObsidianBackground
@@ -232,9 +170,13 @@ fun BatchExportSuccessDialog(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.height(34.dp)
                                         ) {
-                                            Icon(imageVector = Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Icon(
+                                                imageVector = if (isSent) Icons.Default.CheckCircle else Icons.Default.Computer,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(13.dp)
+                                            )
                                             Spacer(modifier = Modifier.width(3.dp))
-                                            Text(text = "1080p", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(text = if (isSent) stringResource(R.string.sent) else stringResource(R.string.quality_1080p), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
 
@@ -251,7 +193,7 @@ fun BatchExportSuccessDialog(
                                     ) {
                                         Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(13.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
-                                        Text(text = "720p", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = stringResource(R.string.quality_720p), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -272,7 +214,7 @@ fun BatchExportSuccessDialog(
                     ) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Compress Another Video", fontSize = 12.sp)
+                        Text(text = stringResource(R.string.compress_another_video), fontSize = 12.sp)
                     }
                 }
             }

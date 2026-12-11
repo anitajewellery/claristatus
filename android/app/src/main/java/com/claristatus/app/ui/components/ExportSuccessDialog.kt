@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
@@ -20,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
+import com.claristatus.app.R
 import com.claristatus.app.service.TranscodeState
 import com.claristatus.app.ui.theme.*
 
@@ -45,51 +46,12 @@ fun ExportSuccessDialog(
     var show720pPrompt by remember { mutableStateOf(false) }
 
     if (show720pPrompt) {
-        AlertDialog(
-            onDismissRequest = { show720pPrompt = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Smartphone,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(32.dp)
-                )
+        Share720pGuidanceDialog(
+            onConfirm = {
+                show720pPrompt = false
+                onShare()
             },
-            title = {
-                Text(
-                    text = "Share in 720p HD",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = "Share to your own chat ('Message yourself') in HD first, then forward to My Status to get 720p!",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        show720pPrompt = false
-                        onShare()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = ObsidianBackground
-                    )
-                ) {
-                    Text("Open WhatsApp", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { show720pPrompt = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = ObsidianSurface
+            onDismiss = { show720pPrompt = false }
         )
     }
 
@@ -116,7 +78,7 @@ fun ExportSuccessDialog(
                 )
 
                 Text(
-                    text = "Compression Complete!",
+                    text = stringResource(R.string.compression_complete),
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -138,13 +100,13 @@ fun ExportSuccessDialog(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "Original",
+                                text = stringResource(R.string.original),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = "${"%.1f".format(originalSizeMb)} MB",
+                                text = stringResource(R.string.size_mb, "%.1f".format(originalSizeMb)),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -156,7 +118,7 @@ fun ExportSuccessDialog(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = "-$savedPercentage%",
+                                text = stringResource(R.string.saved_percent, savedPercentage),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = SuccessGreen,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -166,13 +128,13 @@ fun ExportSuccessDialog(
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "Compressed",
+                                text = stringResource(R.string.compressed),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = "${"%.1f".format(compressedSizeMb)} MB",
+                                text = stringResource(R.string.size_mb, "%.1f".format(compressedSizeMb)),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = EmeraldPrimary,
                                 fontWeight = FontWeight.Bold
@@ -181,47 +143,14 @@ fun ExportSuccessDialog(
                     }
                 }
 
-                // WhatsApp Guidance
-                Surface(
-                    color = EmeraldPrimary.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
+                // WhatsApp Guidance (shared, UI pack C2)
+                PostingToStatusGuidanceCard(
+                    is1080pAvailable = is1080pAvailable,
+                    availableText = stringResource(R.string.guidance_single_1080p_available),
+                    cornerRadius = 16.dp,
+                    borderAlpha = 0.3f,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = EmeraldLight,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Posting to Status Without Quality Loss",
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldLight,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Text(
-                            text = if (is1080pAvailable) {
-                                "• Tap '1080p' to send via PC Companion for pure 1080p.\n• Tap '720p' to send to your own chat in HD."
-                            } else {
-                                "• Tap '720p' -> send to your own chat in HD -> forward to My Status."
-                            },
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
+                )
 
                 // Action Buttons: 1080p (PC) & 720p (Phone)
                 if (is1080pAvailable) {
@@ -242,7 +171,7 @@ fun ExportSuccessDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "1080p", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(text = stringResource(R.string.quality_1080p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
 
                         Button(
@@ -258,7 +187,7 @@ fun ExportSuccessDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "720p", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 } else {
@@ -276,7 +205,7 @@ fun ExportSuccessDialog(
                     ) {
                         Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "720p", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                 }
 
@@ -287,7 +216,7 @@ fun ExportSuccessDialog(
                 ) {
                     Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "Compress Another Video", fontSize = 12.sp)
+                    Text(text = stringResource(R.string.compress_another_video), fontSize = 12.sp)
                 }
             }
         }
