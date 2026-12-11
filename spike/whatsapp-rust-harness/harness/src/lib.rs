@@ -94,7 +94,7 @@ struct State {
     // callback delivery (whatsapp-rust bot.rs, #[must_use]). The r1 spike
     // dropped it right after spawn(), so the bot died before connecting:
     // phase stuck at "starting", connect_count=0, no pair code, no error.
-    _handle: whatsapp_rust::BotHandle,
+    _handle: BotHandle,
     shared: Arc<Mutex<Shared>>,
 }
 static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
