@@ -250,11 +250,24 @@ private fun SpikeScreen() {
         val phase = kv(stateRaw, "phase") ?: "—"
         val remaining = kv(stateRaw, "pair_code_remaining_s")
         Text("Phase: $phase", fontWeight = FontWeight.Bold)
+        val attempts = kv(stateRaw, "connect_attempts")
+        if (attempts != null) {
+            MonoText("connect_attempts=$attempts (must be >=1 after Start)")
+        }
+        // error= is last in nativeState and may contain spaces: take rest.
+        val lastError = stateRaw.substringAfter(" error=", "")
+        if (lastError.isNotEmpty()) {
+            Text(
+                "Last error: $lastError",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
+        }
         if (pairCode.isNotEmpty()) {
             Text(
                 "Pair code: $pairCode" +
                     (remaining?.let { "  (expires in ${it}s)" } ?: ""),
-                fontSize = 26.sp,
+                fontSize = 38.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
             )

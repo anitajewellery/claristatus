@@ -43,6 +43,7 @@ struct Shared {
     pair_code_timeout: Option<Duration>,
     pair_code_refresh_requests: u64,
     connect_count: u64,
+    connect_attempts: u64,
     disconnect_count: u64,
     reconnect_count: u64,
     last_disconnect_reason: Option<String>,
@@ -89,6 +90,11 @@ impl Shared {
 struct State {
     runtime: tokio::runtime::Runtime,
     client: Option<Arc<Client>>,
+    // MUST stay alive: dropping BotHandle aborts the bot task and its
+    // callback delivery (whatsapp-rust bot.rs, #[must_use]). The r1 spike
+    // dropped it right after spawn(), so the bot died before connecting:
+    // phase stuck at "starting", connect_count=0, no pair code, no error.
+    _handle: whatsapp_rust::BotHandle,
     shared: Arc<Mutex<Shared>>,
 }
 static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
@@ -237,6 +243,12 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
 ) -> jstring {
     let db = get_string(&mut env, &db_path);
     let phone = get_string(&mut env, &phone);
+    if state().lock().unwrap().is_some() {
+        return jstr(
+            &mut env,
+            "error: already started in this process; force-stop and reopen the app to retry",
+        );
+    }
     let shared = Arc::new(Mutex::new(Shared {
         phase: "starting".to_string(),
         ..Default::default()
@@ -312,6 +324,9 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                             }
                             Event::Disconnected(d) => {
                                 g.disconnect_count += 1;
+                                // Bot reconnects internally; count the
+                                // next attempt so a stuck loop is visible.
+                                g.connect_attempts += 1;
                                 if g.phase != "logged-out" {
                                     g.phase = "disconnected".to_string();
                                 }
@@ -356,13 +371,16 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
             .await
             .map_err(|e| anyhow::anyhow!("build: {e}"))?;
         let handle = bot.spawn();
-        Ok::<_, anyhow::Error>(handle.client())
+        let client = handle.client();
+        Ok::<_, anyhow::Error>((client, handle))
     });
     match result {
-        Ok(client) => {
+        Ok((client, handle)) => {
+            shared.lock().unwrap().connect_attempts = 1;
             *state().lock().unwrap() = Some(State {
                 runtime,
                 client: Some(client),
+                _handle: handle,
                 shared,
             });
             jstr(&mut env, "ok")
@@ -412,12 +430,13 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
             let g = st.shared.lock().unwrap();
             format!(
                 "phase={} connected={} pair_code_remaining_s={} pair_code_refresh_requests={} \
-                 connect_count={} disconnect_count={} reconnect_count={} \
+                 connect_attempts={} connect_count={} disconnect_count={} reconnect_count={} \
                  last_disconnect_reason={} error={}",
                 g.effective_phase(),
                 g.phase == "connected",
                 g.pair_code_remaining_s(),
                 g.pair_code_refresh_requests,
+                g.connect_attempts,
                 g.connect_count,
                 g.disconnect_count,
                 g.reconnect_count,
