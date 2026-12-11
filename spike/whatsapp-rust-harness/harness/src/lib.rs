@@ -304,6 +304,15 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                     EventKind::Connected,
                     EventKind::Disconnected,
                     EventKind::LoggedOut,
+                    // Failure kinds: without these a connect-level failure
+                    // leaves the screen silent at phase=starting (Friday's
+                    // PR #21 review).
+                    EventKind::PairError,
+                    EventKind::ConnectFailure,
+                    EventKind::StreamError,
+                    EventKind::ClientOutdated,
+                    EventKind::TemporaryBan,
+                    EventKind::StreamReplaced,
                     EventKind::ContactUpdate,
                     EventKind::ContactRemoved,
                     EventKind::ContactSyncRequested,
@@ -334,6 +343,46 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                             }
                             Event::LoggedOut(_) => {
                                 g.phase = "logged-out".to_string();
+                            }
+                            // Failure events -> phase + last_error, using
+                            // only non-identifying fields: PairError also
+                            // carries JIDs and several payloads carry the
+                            // raw stanza; none of that crosses JNI.
+                            Event::PairError(e) => {
+                                g.phase = "pair-error".to_string();
+                                g.last_error = Some(format!("pair-error: {}", e.error));
+                            }
+                            Event::ConnectFailure(e) => {
+                                g.phase = "connect-failure".to_string();
+                                g.last_error = Some(match &e.message {
+                                    Some(m) => {
+                                        format!("connect-failure: {:?} {m}", e.reason)
+                                    }
+                                    None => format!("connect-failure: {:?}", e.reason),
+                                });
+                            }
+                            Event::StreamError(e) => {
+                                g.phase = "stream-error".to_string();
+                                g.last_error = Some(format!("stream-error: {}", e.code));
+                            }
+                            Event::ClientOutdated(_) => {
+                                g.phase = "client-outdated".to_string();
+                                g.last_error =
+                                    Some("client-outdated: server rejected client version".to_string());
+                            }
+                            Event::TemporaryBan(e) => {
+                                g.phase = "temporary-ban".to_string();
+                                g.last_error = Some(format!(
+                                    "temporary-ban: {:?} expire={}s",
+                                    e.code,
+                                    e.expire.as_secs()
+                                ));
+                            }
+                            Event::StreamReplaced(_) => {
+                                g.phase = "stream-replaced".to_string();
+                                g.last_error = Some(
+                                    "stream-replaced: another session took over".to_string(),
+                                );
                             }
                             Event::ContactUpdate(c) => {
                                 g.contact_updates += 1;
@@ -641,7 +690,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeVersion(
 ) -> jstring {
     jstr(
         &mut env,
-        "claristatus-wa-spike 0.2.0 / whatsapp-rust 0.8.0 cb80dfc",
+        "claristatus-wa-spike 0.2.1 / whatsapp-rust 0.8.0 cb80dfc",
     )
 }
 
