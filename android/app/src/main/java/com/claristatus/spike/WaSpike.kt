@@ -2,6 +2,8 @@ package com.claristatus.spike
 
 /**
  * JNI surface v3 (combined convert+post) (Friday, Rust harness side; Sophi integrates).
+ * Lives in src/main for the combined build; package name is load-
+ * bearing — JNI symbols are Java_com_claristatus_spike_WaSpike_*.
  * Call nativeStart from a background thread; poll nativeState() for phase
  * and nativePairCode() for the 8-digit code to show the user.
  *
