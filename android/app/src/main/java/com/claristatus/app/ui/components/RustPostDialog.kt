@@ -50,11 +50,10 @@ data class RustPostPart(
  *
  * Everything the native post call needs is supplied by the app: path,
  * thumbnail JPEG (extracted + size-capped here), duration and
- * width/height probed from the converted file. The one manual field
- * left is recipients: the harness API takes an explicit list and does
- * not expose the synced audience, so the last-used list is persisted
- * and prefilled. Audience evidence stays counts-only; native refuses
- * the post itself when the audience is unobserved or unresolved.
+ * width/height probed from the converted file. Recipients are derived
+ * natively from the observed audience (allow_list only; every other
+ * mode refuses fail-closed) — no recipients field. Audience evidence
+ * stays counts-only; native re-checks the guard at post time.
  */
 @Composable
 fun RustPostDialog(
@@ -74,9 +73,6 @@ fun RustPostDialog(
 
     var libMissing by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
-    var recipientsCsv by remember {
-        mutableStateOf(prefs.getString("recipients", "") ?: "")
-    }
     var startResult by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
     var stateRaw by remember { mutableStateOf("") }
@@ -119,7 +115,7 @@ fun RustPostDialog(
     val audienceMode = kv(audienceRaw, "audience_mode") ?: "unknown"
     val audienceCount = kv(audienceRaw, "audience_user_count") ?: "?"
     val canPost = !libMissing && !posting && connected &&
-        audienceObserved && !failClosed && recipientsCsv.isNotBlank()
+        audienceObserved && !failClosed
 
     Dialog(onDismissRequest = { if (!posting) onDismiss() }) {
         Surface(
@@ -229,28 +225,17 @@ fun RustPostDialog(
                             fontSize = 13.sp
                         )
                     }
-                    OutlinedTextField(
-                        value = recipientsCsv,
-                        onValueChange = { recipientsCsv = it },
-                        label = { Text("Recipients CSV (phone digits)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Button(
                         onClick = {
                             posting = true
                             results = emptyList()
-                            prefs.edit()
-                                .putString("recipients", recipientsCsv).apply()
                             scope.launch {
                                 val out = mutableListOf<String>()
                                 // Sequential, in part order; stop at the
                                 // first failure so a retry never duplicates
                                 // a part that already landed.
                                 for ((index, part) in parts.withIndex()) {
-                                    val evidence = postPart(
-                                        context, part, recipientsCsv
-                                    )
+                                    val evidence = postPart(context, part)
                                     out += "Part ${index + 1}/${parts.size}: $evidence"
                                     results = out.toList()
                                     if (evidence.startsWith("error")) break
@@ -304,18 +289,19 @@ private fun MonoText(text: String) {
  */
 private suspend fun postPart(
     context: Context,
-    part: RustPostPart,
-    recipientsCsv: String
+    part: RustPostPart
 ): String {
     val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
     val thumbOk = writeThumbnail(context, part.file, thumbFile)
     if (!thumbOk) return "error: could not extract thumbnail"
 
+    // Refuse rather than guess: preset dims/duration could misdescribe
+    // the actual file. Ceil duration so a part never under-reports.
     val probed = probeVideo(part.file)
-    val width = probed?.first ?: part.width
-    val height = probed?.second ?: part.height
-    val durationS = ((probed?.third ?: part.durationMs) / 1000L)
-        .toInt().coerceAtLeast(1)
+        ?: return "error: could not probe converted file dimensions/duration"
+    val (width, height, durationMs) = probed
+    if (durationMs <= 0) return "error: converted file duration is zero"
+    val durationS = ((durationMs + 999L) / 1000L).toInt().coerceAtLeast(1)
 
     val result = withContext(Dispatchers.IO) {
         nativeCall {
@@ -324,7 +310,6 @@ private suspend fun postPart(
                 thumbFile.absolutePath,
                 durationS,
                 "",
-                recipientsCsv,
                 width,
                 height
             )
