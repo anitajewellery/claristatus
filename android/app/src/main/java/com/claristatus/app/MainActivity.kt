@@ -140,8 +140,8 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissDurationError() },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold) },
-                        text = { Text(durationError ?: "") },
+                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = { Text(durationError ?: "", color = TextSecondary) },
                         confirmButton = {
                             Button(
                                 onClick = {
@@ -159,7 +159,8 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { viewModel.dismissDurationError() }) {
                                 Text(stringResource(R.string.dismiss), color = TextSecondary)
                             }
-                        }
+                        },
+                        containerColor = ObsidianSurface
                     )
                 }
 
@@ -169,8 +170,8 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissMetadataError() },
                         icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold) },
-                        text = { Text(metadataError ?: "") },
+                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = { Text(metadataError ?: "", color = TextSecondary) },
                         confirmButton = {
                             Button(
                                 onClick = {
@@ -188,7 +189,8 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { viewModel.dismissMetadataError() }) {
                                 Text(stringResource(R.string.dismiss), color = TextSecondary)
                             }
-                        }
+                        },
+                        containerColor = ObsidianSurface
                     )
                 }
 
