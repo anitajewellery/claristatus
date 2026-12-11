@@ -29,10 +29,21 @@ data class VideoMetadata(
         get() = if (rotationDegrees == 90 || rotationDegrees == 270) rawWidth else rawHeight
 
     /**
-     * Aspect ratio (width / height).
+     * Whether the container reported usable dimensions. Some containers
+     * omit width/height (retriever returns 0) while still carrying a valid
+     * duration and decodable frames, so 0 means "unknown", not a zero-size
+     * video: callers must fall back to defaults instead of treating 0 as a
+     * literal size (which collapsed the preset maxEdge to 0 and produced a
+     * 0x0 transcode target — PR 18).
+     */
+    val hasKnownDimensions: Boolean
+        get() = displayWidth > 0 && displayHeight > 0
+
+    /**
+     * Aspect ratio (width / height). 1.0 when dimensions are unknown.
      */
     val aspectRatio: Float
-        get() = if (displayHeight > 0) displayWidth.toFloat() / displayHeight.toFloat() else 1.0f
+        get() = if (hasKnownDimensions) displayWidth.toFloat() / displayHeight.toFloat() else 1.0f
 
     /**
      * Whether the video is in portrait orientation (height > width).

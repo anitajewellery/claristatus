@@ -286,7 +286,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun updatePreset() {
         val meta = _metadata.value ?: return
         val isFhd = _qualityOption.value == "1080p"
-        val maxSourceEdge = maxOf(meta.displayWidth, meta.displayHeight)
+        // Unknown dimensions (container omitted them, retriever gave 0) must
+        // not collapse maxEdge to 0 — that produced a 0x0 transcode target.
+        // Fall back to the quality ceiling; the decoder sees the real size.
+        val maxSourceEdge = if (meta.hasKnownDimensions) {
+            maxOf(meta.displayWidth, meta.displayHeight)
+        } else {
+            Int.MAX_VALUE
+        }
 
         _currentPreset.value = if (isFhd) {
             val edge = minOf(TargetConfigResolver.FHD_MAX_EDGE, maxSourceEdge)

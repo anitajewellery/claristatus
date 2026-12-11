@@ -54,6 +54,67 @@ class TargetConfigResolverTest {
     }
 
     @Test
+    fun `when dimensions are unknown 0x0 and duration under 30s, preset uses FHD ceiling not zero`() {
+        val metadata = VideoMetadata(
+            uri = null,
+            durationMs = 15_000L,
+            rawWidth = 0,
+            rawHeight = 0
+        )
+        val preset = TargetConfigResolver.resolvePreset(durationMs = 15_000L, sourceMetadata = metadata)
+        assertEquals(1920, preset.maxEdge)
+        assertEquals("1080p FHD", preset.badgeLabel)
+    }
+
+    @Test
+    fun `when dimensions are unknown 0x0 and duration over 30s, preset uses HD ceiling not zero`() {
+        val metadata = VideoMetadata(
+            uri = null,
+            durationMs = 60_000L,
+            rawWidth = 0,
+            rawHeight = 0
+        )
+        val preset = TargetConfigResolver.resolvePreset(durationMs = 60_000L, sourceMetadata = metadata)
+        assertEquals(1280, preset.maxEdge)
+        assertEquals("720p HD", preset.badgeLabel)
+    }
+
+    @Test
+    fun `when only one dimension is reported, dimensions count as unknown`() {
+        val metadata = VideoMetadata(
+            uri = null,
+            durationMs = 15_000L,
+            rawWidth = 720,
+            rawHeight = 0
+        )
+        assertEquals(false, metadata.hasKnownDimensions)
+        assertEquals(1.0f, metadata.aspectRatio, 0.0f)
+        val preset = TargetConfigResolver.resolvePreset(durationMs = 15_000L, sourceMetadata = metadata)
+        assertEquals(1920, preset.maxEdge)
+    }
+
+    @Test
+    fun `calculateTargetDimensions with unknown source dimensions still returns positive canvas`() {
+        val (fhdW, fhdH) = TargetConfigResolver.calculateTargetDimensions(
+            srcWidth = 0,
+            srcHeight = 0,
+            maxEdge = 1920
+        )
+        assertEquals(1152, fhdW)
+        assertEquals(1920, fhdH)
+
+        // Even a collapsed maxEdge of 0 must not yield a 0x0 target:
+        // Media3 Presentation requires positive width and height.
+        val (hdW, hdH) = TargetConfigResolver.calculateTargetDimensions(
+            srcWidth = 0,
+            srcHeight = 0,
+            maxEdge = 0
+        )
+        assertEquals(768, hdW)
+        assertEquals(1280, hdH)
+    }
+
+    @Test
     fun `makeEven forces odd numbers to preceding even integer`() {
         assertEquals(1080, TargetConfigResolver.makeEven(1080))
         assertEquals(1078, TargetConfigResolver.makeEven(1079))

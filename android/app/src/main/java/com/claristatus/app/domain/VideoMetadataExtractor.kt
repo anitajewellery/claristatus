@@ -31,6 +31,10 @@ class VideoMetadataExtractor(private val context: Context) {
                 )
             }
 
+            // Width/height may legitimately be absent (some containers omit
+            // them) even with a valid duration: 0 is kept as the "unknown"
+            // sentinel and handled downstream (VideoMetadata.hasKnownDimensions),
+            // not treated as an unreadable video like duration above.
             val widthStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
             val rawWidth = widthStr?.toIntOrNull() ?: 0
 
