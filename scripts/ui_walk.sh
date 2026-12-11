@@ -283,8 +283,11 @@ EDITOR_REACHED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
   tap_text "Select Video from Gallery" || tap_frac 500 930
   sleep 3
-  # First grid cell of the photo picker (top-left media item).
-  tap_frac 180 300
+  # First Recent thumbnail centre (below picker header; ~180,730 on
+  # the 720x1280 walk frame). Wait for grid to render first.
+  sleep 3
+  shot 03b_picker_grid; dumpwin 03b_picker_grid
+  tap_frac 250 570
   sleep 4
   grab_dump
   if grep -q "Trim Video" /tmp/dump.xml 2>/dev/null || grep -q "Split Time" /tmp/dump.xml 2>/dev/null; then
