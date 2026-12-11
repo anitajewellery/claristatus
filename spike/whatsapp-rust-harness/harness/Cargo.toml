@@ -1,0 +1,28 @@
+[package]
+name = "claristatus-wa-spike"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+license = "MIT"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+whatsapp-rust = { path = "../whatsapp-rust", default-features = false, features = ["sqlite-storage","sqlite-storage-bundled","tokio-transport","tokio-runtime","ureq-client","ring"] }
+tokio = { version = "1", features = ["rt-multi-thread","macros","sync","time"] }
+jni = "0.21"
+anyhow = "1"
+
+[profile.release]
+strip = false
+
+[profile.release-size]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"
