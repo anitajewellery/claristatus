@@ -80,7 +80,7 @@ fun PureStatusEditorCard(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clip(RoundedCornerShape(24.dp)),
-            color = Color(0xFFE2E8F0).copy(alpha = 0.95f),
+            color = EditorBorderLight.copy(alpha = 0.95f),
             shadowElevation = 4.dp
         ) {
             Row(
@@ -98,7 +98,7 @@ fun PureStatusEditorCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Previous Tip",
-                        tint = Color(0xFF1E293B),
+                        tint = EditorInk,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -106,7 +106,7 @@ fun PureStatusEditorCard(
                 Text(
                     text = tips[currentTipIndex],
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF1E293B),
+                    color = EditorInk,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     fontSize = 11.sp,
@@ -124,7 +124,7 @@ fun PureStatusEditorCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Next Tip",
-                        tint = Color(0xFF1E293B),
+                        tint = EditorInk,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -135,7 +135,7 @@ fun PureStatusEditorCard(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            color = Color(0xFFF1F5F9).copy(alpha = 0.98f),
+            color = EditorCardBackground.copy(alpha = 0.98f),
             shadowElevation = 16.dp
         ) {
             Column(
@@ -154,7 +154,7 @@ fun PureStatusEditorCard(
                     ) {
                         items(splitSegments) { segment ->
                             val isSelected = segment.partIndex == selectedPartIndex
-                            val borderColor = if (isSelected) Color(0xFF2563EB) else Color.Transparent
+                            val borderColor = if (isSelected) EditorSelectionBlue else Color.Transparent
 
                             Surface(
                                 modifier = Modifier
@@ -163,8 +163,8 @@ fun PureStatusEditorCard(
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable { onSelectPart(segment) },
                                 shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(if (isSelected) 3.dp else 1.dp, if (isSelected) borderColor else Color(0xFFCBD5E1)),
-                                color = Color(0xFF0F172A)
+                                border = BorderStroke(if (isSelected) 3.dp else 1.dp, if (isSelected) borderColor else EditorBorder),
+                                color = EditorInkStrong
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     if (segment.thumbnail != null) {
@@ -218,7 +218,7 @@ fun PureStatusEditorCard(
                     shape = RoundedCornerShape(20.dp),
                     color = Color.White,
                     shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    border = BorderStroke(1.dp, EditorBorderLight)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
@@ -228,28 +228,26 @@ fun PureStatusEditorCard(
                         Icon(
                             imageVector = Icons.Default.ContentCut,
                             contentDescription = null,
-                            tint = Color(0xFF0F172A),
+                            tint = EditorInkStrong,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Trim Video",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A),
+                            color = EditorInkStrong,
                             fontSize = 14.sp
                         )
                     }
                 }
-
-                val emeraldGreen = Color(0xFF10B981)
 
                 // C. Landscape Framing & Rotation Controls (Only visible for Landscape videos)
                 if (isLandscape) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        color = EditorPanelBackground,
+                        border = BorderStroke(1.dp, EditorBorderLight)
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -267,14 +265,14 @@ fun PureStatusEditorCard(
                                     Icon(
                                         imageVector = Icons.Default.ScreenRotation,
                                         contentDescription = null,
-                                        tint = emeraldGreen,
+                                        tint = EditorEmerald,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "Landscape Framing",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1E293B),
+                                        color = EditorInk,
                                         fontSize = 13.sp
                                     )
                                 }
@@ -286,8 +284,8 @@ fun PureStatusEditorCard(
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable { onToggleRotationAngle() },
                                         shape = RoundedCornerShape(8.dp),
-                                        color = emeraldGreen.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, emeraldGreen.copy(alpha = 0.3f))
+                                        color = EditorEmerald.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, EditorEmerald.copy(alpha = 0.3f))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -297,14 +295,14 @@ fun PureStatusEditorCard(
                                             Icon(
                                                 imageVector = Icons.Default.RotateRight,
                                                 contentDescription = null,
-                                                tint = emeraldGreen,
+                                                tint = EditorEmerald,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = rotationAngle.label,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = emeraldGreen
+                                                color = EditorEmerald
                                             )
                                         }
                                     }
@@ -315,7 +313,7 @@ fun PureStatusEditorCard(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                border = BorderStroke(1.dp, EditorBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -330,7 +328,7 @@ fun PureStatusEditorCard(
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .clickable { onFramingModeSelected(mode) },
                                             shape = RoundedCornerShape(10.dp),
-                                            color = if (isSelected) Color(0xFF0F172A) else Color.Transparent
+                                            color = if (isSelected) EditorInkStrong else Color.Transparent
                                         ) {
                                             Box(
                                                 modifier = Modifier.padding(vertical = 6.dp),
@@ -340,7 +338,7 @@ fun PureStatusEditorCard(
                                                     text = mode.label,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) Color.White else Color(0xFF64748B)
+                                                    color = if (isSelected) Color.White else EditorTextMuted
                                                 )
                                             }
                                         }
@@ -353,7 +351,7 @@ fun PureStatusEditorCard(
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = Color.White,
-                                    border = BorderStroke(1.dp, if (addRotationIntro) emeraldGreen.copy(alpha = 0.5f) else Color(0xFFE2E8F0)),
+                                    border = BorderStroke(1.dp, if (addRotationIntro) EditorEmerald.copy(alpha = 0.5f) else EditorBorderLight),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -373,11 +371,11 @@ fun PureStatusEditorCard(
                                                     text = "Add \"Rotate Phone\" Intro",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF0F172A)
+                                                    color = EditorInkStrong
                                                 )
                                                 Surface(
                                                     shape = RoundedCornerShape(4.dp),
-                                                    color = emeraldGreen
+                                                    color = EditorEmerald
                                                 ) {
                                                     Text(
                                                         text = "5s",
@@ -391,7 +389,7 @@ fun PureStatusEditorCard(
                                             Text(
                                                 text = "Part 1 = 5s intro + 25s video (30s status)",
                                                 fontSize = 10.sp,
-                                                color = Color(0xFF64748B)
+                                                color = EditorTextMuted
                                             )
                                         }
 
@@ -400,7 +398,7 @@ fun PureStatusEditorCard(
                                             onCheckedChange = { onToggleRotationIntro(it) },
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = Color.White,
-                                                checkedTrackColor = emeraldGreen
+                                                checkedTrackColor = EditorEmerald
                                             ),
                                             modifier = Modifier.scale(0.8f)
                                         )
@@ -427,14 +425,14 @@ fun PureStatusEditorCard(
                             text = "Quality",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF334155),
+                            color = EditorTextLabel,
                             fontSize = 12.sp
                         )
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            border = BorderStroke(1.dp, EditorBorder),
                             modifier = Modifier.fillMaxWidth(0.95f)
                         ) {
                             Row(
@@ -452,8 +450,8 @@ fun PureStatusEditorCard(
                                         .clickable(enabled = !is1080pDisabled) { onQualitySelected("1080p") },
                                     shape = RoundedCornerShape(16.dp),
                                     color = when {
-                                        is1080pDisabled -> Color(0xFFE2E8F0).copy(alpha = 0.4f)
-                                        isFhd -> Color(0xFF94A3B8).copy(alpha = 0.35f)
+                                        is1080pDisabled -> EditorBorderLight.copy(alpha = 0.4f)
+                                        isFhd -> EditorMutedFill.copy(alpha = 0.35f)
                                         else -> Color.Transparent
                                     }
                                 ) {
@@ -466,13 +464,13 @@ fun PureStatusEditorCard(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = when {
-                                                is1080pDisabled -> Color(0xFF94A3B8).copy(alpha = 0.6f)
-                                                isFhd -> Color(0xFF0F172A)
-                                                else -> Color(0xFF64748B)
+                                                is1080pDisabled -> EditorMutedFill.copy(alpha = 0.6f)
+                                                isFhd -> EditorInkStrong
+                                                else -> EditorTextMuted
                                             }
                                         )
                                         Surface(
-                                            color = if (is1080pDisabled) Color(0xFF94A3B8) else Color(0xFFEF4444),
+                                            color = if (is1080pDisabled) EditorMutedFill else EditorBadgeRed,
                                             shape = RoundedCornerShape(6.dp)
                                         ) {
                                             Text(
@@ -494,7 +492,7 @@ fun PureStatusEditorCard(
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable { onQualitySelected("720p") },
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (isHd) Color(0xFF94A3B8).copy(alpha = 0.35f) else Color.Transparent
+                                    color = if (isHd) EditorMutedFill.copy(alpha = 0.35f) else Color.Transparent
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(vertical = 4.dp),
@@ -504,10 +502,10 @@ fun PureStatusEditorCard(
                                             text = "HD",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isHd) Color(0xFF0F172A) else Color(0xFF64748B)
+                                            color = if (isHd) EditorInkStrong else EditorTextMuted
                                         )
                                         Surface(
-                                            color = Color(0xFFEF4444),
+                                            color = EditorBadgeRed,
                                             shape = RoundedCornerShape(6.dp)
                                         ) {
                                             Text(
@@ -536,14 +534,14 @@ fun PureStatusEditorCard(
                             text = "Split Time",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF334155),
+                            color = EditorTextLabel,
                             fontSize = 12.sp
                         )
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            border = BorderStroke(1.dp, EditorBorder),
                             modifier = Modifier.fillMaxWidth(0.95f)
                         ) {
                             Row(
@@ -557,13 +555,13 @@ fun PureStatusEditorCard(
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable { onSplitDurationSelected(30_000L) },
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (is30s) Color(0xFF94A3B8).copy(alpha = 0.45f) else Color.Transparent
+                                    color = if (is30s) EditorMutedFill.copy(alpha = 0.45f) else Color.Transparent
                                 ) {
                                     Text(
                                         text = "30s",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (is30s) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        color = if (is30s) EditorInkStrong else EditorTextMuted,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(vertical = 8.dp)
                                     )
@@ -576,13 +574,13 @@ fun PureStatusEditorCard(
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable { onSplitDurationSelected(60_000L) },
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (is60s) Color(0xFF94A3B8).copy(alpha = 0.45f) else Color.Transparent
+                                    color = if (is60s) EditorMutedFill.copy(alpha = 0.45f) else Color.Transparent
                                 ) {
                                     Text(
                                         text = "60s",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (is60s) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        color = if (is60s) EditorInkStrong else EditorTextMuted,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(vertical = 8.dp)
                                     )
