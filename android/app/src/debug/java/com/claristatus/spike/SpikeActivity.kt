@@ -172,16 +172,19 @@ private fun SpikeScreen() {
     // cacheDir first. Paths stay editable for adb-pushed test files.
     fun copyPicked(uri: Uri, destName: String, onDone: (String) -> Unit) {
         scope.launch {
-            val path = withContext(Dispatchers.IO) {
+            // On failure the path stays empty (Post stays disabled) and the
+            // error surfaces in the evidence area instead of posing as a path.
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val dest = File(context.cacheDir, destName)
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         dest.outputStream().use { output -> input.copyTo(output) }
                     } ?: error("could not open picked file")
                     dest.absolutePath
-                }.getOrElse { "error: ${it.message}" }
+                }
             }
-            onDone(path)
+            result.onSuccess(onDone)
+                .onFailure { onDone(""); postResult = "error: pick copy failed: ${it.message}" }
         }
     }
 
