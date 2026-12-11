@@ -1,0 +1,2 @@
+# Locally built spike library — never commit the binary.
+*.so
