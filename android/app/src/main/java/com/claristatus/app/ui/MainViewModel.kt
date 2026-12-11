@@ -413,6 +413,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // reuses the same output path is not mistaken for the pending send.
     private val pendingCompanionSends = mutableMapOf<String, PendingCompanionSend>()
 
+    // True while a companion send/poll is running, so the activity can
+    // guard Back during a send (UI pack A4). The send dialog's own state
+    // stays local for now; moving it here is pack B1.
+    private val _isCompanionSendInFlight = MutableStateFlow(false)
+    val isCompanionSendInFlight: StateFlow<Boolean> = _isCompanionSendInFlight.asStateFlow()
+
+    /** Caller must hold [companionSendLock]. */
+    private fun updateCompanionSendInFlightLocked() {
+        _isCompanionSendInFlight.value = pendingCompanionSends.values.any { it.running }
+    }
+
     fun sendViaCompanion(
         context: android.content.Context,
         file: File,
@@ -481,6 +492,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     entryToStart = entry
                 }
             }
+            updateCompanionSendInFlightLocked()
         }
 
         rejectMessage?.let { message ->
@@ -520,7 +532,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                synchronized(companionSendLock) { entry.running = false }
+                synchronized(companionSendLock) {
+                    entry.running = false
+                    updateCompanionSendInFlightLocked()
+                }
                 throw e
             }
 
@@ -538,6 +553,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val pending = entry.resultCallbacks.toList()
                 entry.resultCallbacks.clear()
                 entry.acceptedCallbacks.clear()
+                updateCompanionSendInFlightLocked()
                 pending
             }
             callbacks.forEach { it(result) }
