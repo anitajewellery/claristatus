@@ -71,37 +71,6 @@ class SpikeActivity : ComponentActivity() {
     }
 }
 
-/** Result of one guarded native call: value, or why it could not run. */
-private sealed interface NativeResult {
-    data class Ok(val value: String) : NativeResult
-    data object LibMissing : NativeResult
-    data class Failed(val message: String) : NativeResult
-}
-
-/**
- * WaSpike's init block calls System.loadLibrary, so a missing .so surfaces
- * as ExceptionInInitializerError on first touch and NoClassDefFoundError
- * after that. Catch both (plus UnsatisfiedLinkError for safety) so the
- * screen degrades to a message instead of a crash. Once init has failed
- * it cannot succeed again in this process — hence "restart the app".
- */
-private fun nativeCall(block: () -> String): NativeResult = try {
-    NativeResult.Ok(block())
-} catch (e: UnsatisfiedLinkError) {
-    NativeResult.LibMissing
-} catch (e: ExceptionInInitializerError) {
-    if (e.cause is UnsatisfiedLinkError) NativeResult.LibMissing
-    else NativeResult.Failed("init failed: ${e.cause?.message ?: e.message}")
-} catch (e: NoClassDefFoundError) {
-    NativeResult.LibMissing
-} catch (e: Exception) {
-    NativeResult.Failed(e.message ?: e.javaClass.simpleName)
-}
-
-/** Pull one key out of a native "k=v k=v" string; null when absent. */
-private fun kv(raw: String, key: String): String? =
-    raw.split(' ').firstOrNull { it.startsWith("$key=") }?.substringAfter('=')
-
 @Composable
 private fun SpikeScreen() {
     val context = LocalContext.current
@@ -118,7 +87,6 @@ private fun SpikeScreen() {
     var videoPath by remember { mutableStateOf("") }
     var thumbPath by remember { mutableStateOf("") }
     var thumbInfo by remember { mutableStateOf("") }
-    var recipientsCsv by remember { mutableStateOf("") }
     var width by remember { mutableStateOf("1152") }
     var height by remember { mutableStateOf("1920") }
     var durationS by remember { mutableStateOf("") }
@@ -234,10 +202,18 @@ private fun SpikeScreen() {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+        if (phone.isNotEmpty() && phone.length !in 11..15) {
+            Text(
+                "Enter full international format, e.g. 91 + 10-digit number " +
+                    "(11-15 digits). National format never yields a pair code."
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { start(phone) },
-                enabled = !libMissing && phone.isNotEmpty()
+                // Full international format only: a national-format number
+                // silently never yields a pair code (phase stuck starting).
+                enabled = !libMissing && phone.length in 11..15
             ) { Text("Start pairing") }
             OutlinedButton(
                 onClick = { start("") },
@@ -250,11 +226,24 @@ private fun SpikeScreen() {
         val phase = kv(stateRaw, "phase") ?: "—"
         val remaining = kv(stateRaw, "pair_code_remaining_s")
         Text("Phase: $phase", fontWeight = FontWeight.Bold)
+        val attempts = kv(stateRaw, "connect_attempts")
+        if (attempts != null) {
+            MonoText("connect_attempts=$attempts (must be >=1 after Start)")
+        }
+        // error= is last in nativeState and may contain spaces: take rest.
+        val lastError = stateRaw.substringAfter(" error=", "")
+        if (lastError.isNotEmpty()) {
+            Text(
+                "Last error: $lastError",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
+        }
         if (pairCode.isNotEmpty()) {
             Text(
                 "Pair code: $pairCode" +
                     (remaining?.let { "  (expires in ${it}s)" } ?: ""),
-                fontSize = 26.sp,
+                fontSize = 38.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
             )
@@ -310,13 +299,6 @@ private fun SpikeScreen() {
         }
         if (thumbInfo.isNotEmpty()) MonoText("thumbnail: $thumbInfo")
 
-        OutlinedTextField(
-            value = recipientsCsv,
-            onValueChange = { recipientsCsv = it },
-            label = { Text("Recipients CSV (phone digits, explicit list)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(width, { width = it }, "Width", Modifier.weight(1f))
             NumberField(height, { height = it }, "Height", Modifier.weight(1f))
@@ -341,7 +323,6 @@ private fun SpikeScreen() {
                                 thumbPath,
                                 durationS.toIntOrNull() ?: 0,
                                 caption,
-                                recipientsCsv,
                                 width.toIntOrNull() ?: 0,
                                 height.toIntOrNull() ?: 0
                             )
@@ -353,7 +334,6 @@ private fun SpikeScreen() {
             },
             enabled = !libMissing && !posting &&
                 videoPath.isNotEmpty() && thumbPath.isNotEmpty() &&
-                recipientsCsv.isNotEmpty() &&
                 (durationS.toIntOrNull() ?: 0) > 0 &&
                 (width.toIntOrNull() ?: 0) > 0 &&
                 (height.toIntOrNull() ?: 0) > 0

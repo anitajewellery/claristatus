@@ -40,6 +40,10 @@ fun BatchExportSuccessDialog(
     // Per-part delivered state (UI pack C3), backed by ViewModel state
     // so it survives dismissal/reopen. Only delivered parts return true.
     isPartSent: (File) -> Boolean = { false },
+    // Combined build: post all parts in order via the on-phone Rust core.
+    onPostAllViaRust: () -> Unit,
+    // Combined build: post a single part (its 1080p file) via Rust.
+    onPostPartViaRust: (SplitSegment) -> Unit,
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
@@ -161,6 +165,7 @@ fun BatchExportSuccessDialog(
                             border = BorderStroke(1.dp, ObsidianBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                          Column {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -235,8 +240,46 @@ fun BatchExportSuccessDialog(
                                     }
                                 }
                             }
+                            // Per-part on-phone post (combined build):
+                            // posts this part's 1080p file via Rust.
+                            Button(
+                                onClick = { if (file != null) onPostPartViaRust(segment) },
+                                enabled = file != null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 10.dp)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldPrimary,
+                                    contentColor = ObsidianBackground
+                                )
+                            ) {
+                                Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "Post to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                          }
                         }
                     }
+                }
+
+                // On-phone route (combined build): all parts, in order.
+                // Single-part exports use the per-part button above.
+                if (batchState.completedParts.size > 1) Button(
+                    onClick = onPostAllViaRust,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianCard,
+                        contentColor = EmeraldPrimary
+                    ),
+                    border = BorderStroke(1.dp, EmeraldPrimary)
+                ) {
+                    Text(text = "Post all parts to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
 
                 // Actions Bottom (Share All removed per user request)
