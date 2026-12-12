@@ -13,8 +13,8 @@ object RecentProjects {
     private fun file(ctx: Context) = File(ctx.filesDir, "recent-projects.json")
     fun list(ctx: Context): List<RecentProject> = runCatching {
         val arr = JSONArray(file(ctx).takeIf { it.exists() }?.readText() ?: "[]")
-        (0 until arr.length()).map { val o = arr.getJSONObject(it)
-            RecentProject(o.getLong("id"), o.getString("label"), o.getString("path"), o.getString("quality"), o.getLong("createdAt")) }
+        (0 until arr.length()).mapNotNull { runCatching { val o = arr.getJSONObject(it)
+            RecentProject(o.getLong("id"), o.getString("label"), o.getString("path"), o.getString("quality"), o.getLong("createdAt")) }.getOrNull() }
     }.getOrDefault(emptyList())
     fun add(ctx: Context, converted: File, quality: String) {
         val dir = File(ctx.filesDir, "recent").apply { mkdirs() }
