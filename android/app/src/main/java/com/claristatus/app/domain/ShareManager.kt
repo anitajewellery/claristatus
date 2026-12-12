@@ -66,7 +66,7 @@ object ShareManager {
         try {
             val contentUri: Uri = FileProvider.getUriForFile(
                 context,
-                "${context.packageName}.fileprovider",
+                "${context.packageName}.files",
                 videoFile
             )
 
@@ -112,7 +112,7 @@ object ShareManager {
             for (file in videoFiles) {
                 val uri = FileProvider.getUriForFile(
                     context,
-                    "${context.packageName}.fileprovider",
+                    "${context.packageName}.files",
                     file
                 )
                 contentUris.add(uri)

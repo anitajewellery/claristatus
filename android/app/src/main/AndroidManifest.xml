@@ -26,10 +26,14 @@
             android:exported="false"
             android:foregroundServiceType="mediaProcessing" />
 
-        <!-- FileProvider for secure video sharing to WhatsApp and other apps -->
+        <!-- FileProvider for secure video sharing to WhatsApp and other apps.
+             Authority is .files to match the CapCraft library module's
+             provider (same class): manifest merger requires one authority,
+             and both codebases generate URIs against it. @xml/file_paths
+             (app module wins) covers cache "." incl. CapCraft exports. -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
