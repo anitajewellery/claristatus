@@ -295,7 +295,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                 }
                 let age = g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0);
                 let attempts = RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst);
-                let stuck = phone.trim().is_empty() && stuck_restart(&cur, age, attempts);
+                let stuck = (phone.trim().is_empty() && stuck_restart(&cur, age, attempts)) || (!phone.trim().is_empty() && matches!(cur.as_str(), "starting" | "disconnected"));
                 if stuck {
                     RESTART_ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 }
@@ -517,6 +517,18 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
             jstr(&mut env, &format!("error: {e:#}"))
         }
     }
+}
+
+/// Drop bot/session owner outside state lock (logout/re-link).
+#[no_mangle]
+pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeLogout(
+    mut env: JNIEnv,
+    _c: JClass,
+) -> jstring {
+    let old = { state().lock().unwrap().take() };
+    drop(old);
+    RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
+    jstr(&mut env, "ok")
 }
 
 /// Current pair code, or "" when none / expired / already connected.
