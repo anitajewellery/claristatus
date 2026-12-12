@@ -32,6 +32,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** One converted file ready to post, with encode-result dimensions. */
@@ -100,7 +102,7 @@ fun RustPostDialog(
     // audience counts once a second. All native calls off the main thread.
     LaunchedEffect(Unit) {
         apply(withContext(Dispatchers.IO) {
-            nativeCall { WaSpike.nativeStart(dbPath, "") }
+            SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         }) { startResult = it }
         while (true) {
             apply(withContext(Dispatchers.IO) {
@@ -199,7 +201,7 @@ fun RustPostDialog(
                             prefs.edit().putString("phone", phone).apply()
                             scope.launch {
                                 apply(withContext(Dispatchers.IO) {
-                                    nativeCall { WaSpike.nativeStart(dbPath, phone) }
+                                    SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, phone) } }
                                 }) { startResult = it }
                             }
                         },
@@ -531,13 +533,14 @@ fun SessionHealthCard() {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
     var phase by remember { mutableStateOf("—") }
+    var startError by remember { mutableStateOf<String?>(null) }
     var lastConnected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { SessionStartGuard.startOnce { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
+        withContext(Dispatchers.IO) { SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
         while (true) {
-            val raw = withContext(Dispatchers.IO) {
-                (nativeCall { WaSpike.nativeState() } as? NativeResult.Ok)?.value ?: ""
-            }
+            val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
+            if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
+            val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
             if (phase == "connected") {
                 lastConnected = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
@@ -545,11 +548,16 @@ fun SessionHealthCard() {
             delay(2_000)
         }
     }
-    val label = when {
-        phase == "connected" -> "WhatsApp connected"
-        phase == "pair-code-pending" -> "Pairing code waiting"
-        phase.startsWith("stream-") || phase in listOf("logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error") -> "WhatsApp needs pairing"
-        phase in listOf("starting", "disconnected") -> "WhatsApp resuming…"
+    val label = startError ?: when (phase) {
+        "connected" -> "WhatsApp connected"
+        "pair-code-pending" -> "Pairing code waiting"
+        "stream-replaced" -> "Session replaced on another device"
+        "stream-error" -> "WhatsApp stream error"
+        "connect-failure" -> "WhatsApp connection failed"
+        "temporary-ban" -> "WhatsApp temporarily restricted"
+        "client-outdated" -> "WhatsApp client outdated"
+        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" -> "WhatsApp needs pairing"
+        "starting", "disconnected" -> "WhatsApp resuming…"
         else -> "WhatsApp status unknown"
     }
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
@@ -565,8 +573,6 @@ fun SessionHealthCard() {
 }
 
 object SessionStartGuard {
-    @Volatile private var started = false
-    @Synchronized fun startOnce(block: () -> Unit) {
-        if (!started) { started = true; block() }
-    }
+    private val mutex = Mutex()
+    suspend fun <T> run(block: suspend () -> T): T = mutex.withLock { block() }
 }
