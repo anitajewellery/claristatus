@@ -1,0 +1,23 @@
+name: CapCraft build feasibility
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bearcraft-studios/capcraft-android
+          ref: 31b4109dbee216612c5416eb400532e4d01a8a16
+          path: capcraft
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build CapCraft Android (debug)
+        working-directory: capcraft/src/crates/capcraft-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace 2>&1 | tail -50
+      - name: Report APK size
+        run: find capcraft -name '*.apk' -exec ls -lh {} \;
