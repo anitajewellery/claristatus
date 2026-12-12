@@ -870,7 +870,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn stuck_predicate() {
         assert!(!stuck_restart("starting", 29, 0));
         assert!(stuck_restart("starting", 30, 0));

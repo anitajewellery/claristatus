@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
                     val uri = selectedUri
-                    if (pendingCapCraftEdit && uri != null) {
+                    if (pendingCapCraftEdit && uri != null && !editorCopying) { editorCopying = true; try {
                         pendingCapCraftEdit = false
                         startActivity(Intent(this@MainActivity, io.github.artcraftandroid.capcraft.MainActivity::class.java).apply {
                             action = Intent.ACTION_SEND; type = "video/*"
@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
                             putExtra(com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF, true)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         })
+                        } finally { editorCopying = false }
                     }
                 }
                 val metadata by viewModel.metadata.collectAsState()
@@ -435,7 +436,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenEditStep = { viewModel.toggleEditStep(true) },
                                     onOpenCapCraftEditor = {
                                         val uri = selectedUri
-                                        if (uri != null && !editorCopying) scope.launch { editorCopying = true; try {
+                                        if (uri != null && !editorCopying) scope.launch { editorCopying = true; Toast.makeText(context, "Preparing editor…", Toast.LENGTH_SHORT).show(); try {
                                             val intent = Intent(
                                                 context,
                                                 io.github.artcraftandroid.capcraft.MainActivity::class.java
