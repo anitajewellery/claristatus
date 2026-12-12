@@ -297,11 +297,7 @@ fun RustPostDialog(
                                     nativeCall { WaSpike.nativeContacts() }
                                 }
                                 contacts = when (raw) {
-                                    is NativeResult.Ok -> raw.value.lines()
-                                        .mapNotNull { line ->
-                                            val t = line.split("\t", limit = 2)
-                                            if (t.size == 2) t[0] to t[1] else null
-                                        }.sortedBy { it.second.lowercase() }
+                                    is NativeResult.Ok -> parseContacts(raw.value)
                                     else -> emptyList()
                                 }
                             }
@@ -521,3 +517,10 @@ private suspend fun writeThumbnail(
         }
     }
 }
+
+/** Parse native "handle\tName" lines; malformed/blank rows dropped. */
+internal fun parseContacts(raw: String): List<Pair<String, String>> =
+    raw.lines().mapNotNull { line ->
+        val t = line.split("\t", limit = 2)
+        if (t.size == 2 && t[0].isNotBlank() && t[1].isNotBlank()) t[0] to t[1] else null
+    }.sortedBy { it.second.lowercase() }
