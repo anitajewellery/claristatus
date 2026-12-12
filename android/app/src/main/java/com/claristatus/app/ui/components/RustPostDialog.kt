@@ -114,6 +114,11 @@ fun RustPostDialog(
 
     val phase = kv(stateRaw, "phase") ?: "—"
     val connected = phase == "connected"
+    LaunchedEffect(connected) {
+        if (connected && phone.length in 11..15) {
+            prefs.edit().putString("phone", phone).apply()
+        }
+    }
     val audienceObserved = kv(audienceRaw, "audience_observed") == "true"
     val failClosed = kv(audienceRaw, "fail_closed") != "false"
     val audienceMode = kv(audienceRaw, "audience_mode") ?: "unknown"
@@ -157,7 +162,10 @@ fun RustPostDialog(
                         fontWeight = FontWeight.Bold
                     )
                 } else if (!connected && phone.length in 11..15 &&
-                    phase in listOf("starting", "disconnected", "not-started")
+                    phase !in listOf(
+                        "logged-out", "pair-error", "pair-code-error",
+                        "pair-code-expired", "connect-failure", "error"
+                    )
                 ) {
                     // Saved session resuming: never ask number again.
                     Text("Resuming saved session…", color = TextPrimary, fontWeight = FontWeight.Bold)
