@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
                         pendingCapCraftEdit = false
                         startActivity(Intent(this@MainActivity, io.github.artcraftandroid.capcraft.MainActivity::class.java).apply {
                             action = Intent.ACTION_SEND; type = "video/*"
-                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_STREAM, copyForEditor(context, uri))
                             putExtra(com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF, true)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         })
@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
                                             ).apply {
                                                 action = Intent.ACTION_SEND
                                                 type = "video/*"
-                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                putExtra(Intent.EXTRA_STREAM, copyForEditor(context, uri))
                                                 putExtra(
                                                     com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF,
                                                     true
@@ -914,4 +914,17 @@ fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
             )
         }
     }
+}
+
+/** Copy picked video to app cache so CapCraft timeline can seek/thumbnail
+ *  a real file (picker Uris can preview but give blank timeline strips). */
+fun copyForEditor(context: android.content.Context, uri: android.net.Uri): android.net.Uri {
+    return runCatching {
+        val dir = java.io.File(context.cacheDir, "editor").apply { mkdirs() }
+        val out = java.io.File(dir, "input-${System.currentTimeMillis()}.mp4")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            out.outputStream().use { input.copyTo(it) }
+        } ?: return uri
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", out)
+    }.getOrDefault(uri)
 }
