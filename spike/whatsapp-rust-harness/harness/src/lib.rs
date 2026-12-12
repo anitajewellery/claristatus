@@ -102,6 +102,22 @@ fn state() -> &'static Mutex<Option<State>> {
     STATE.get_or_init(|| Mutex::new(None))
 }
 
+/// Phases where the in-process bot cannot recover on its own: reusing it
+/// would return "ok" and do nothing, leaving no in-app re-pair path.
+/// Recoverable phases (starting, pair-code-pending, connected,
+/// disconnected) reuse the existing bot, which reconnects internally.
+fn is_terminal_phase(phase: &str) -> bool {
+    matches!(
+        phase,
+        "logged-out"
+            | "pair-error"
+            | "pair-code-error"
+            | "pair-code-expired"
+            | "connect-failure"
+            | "error"
+    )
+}
+
 fn jstr(env: &mut JNIEnv, s: &str) -> jstring {
     env.new_string(s).map(|v| v.into_raw()).unwrap_or(std::ptr::null_mut())
 }
@@ -258,10 +274,15 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
         let mut guard = state().lock().unwrap();
         if let Some(existing) = guard.as_ref() {
             let phase = existing.shared.lock().unwrap().effective_phase().to_string();
-            let terminal = matches!(phase.as_str(), "logged-out" | "pair-error" | "connect-failure" | "error");
-            if terminal && !phone.trim().is_empty() {
-                // Re-pair path: drop dead session owner, fall through to fresh start.
-                *guard = None;
+            if is_terminal_phase(&phase) && !phone.trim().is_empty() {
+                // Re-pair path: take the dead session owner out and drop it
+                // OUTSIDE the state lock (dropping the runtime/handle stops
+                // the old bot; that must finish before the fresh start below
+                // reopens the same sqlite db, and must not block nativeState
+                // polls on the state lock meanwhile).
+                let old = guard.take();
+                drop(guard);
+                drop(old);
             } else {
                 // Reuse existing session/bot; UI polls nativeState recovery.
                 return jstr(&mut env, "ok");
@@ -799,6 +820,29 @@ mod tests {
         g.phase = "connected".to_string();
         g.pair_code_issued_at = Some(Instant::now() - Duration::from_secs(120));
         assert_eq!(g.effective_phase(), "connected");
+    }
+
+    #[test]
+    fn terminal_phases_restart_recoverable_phases_reuse() {
+        for phase in [
+            "logged-out",
+            "pair-error",
+            "pair-code-error",
+            "pair-code-expired",
+            "connect-failure",
+            "error",
+        ] {
+            assert!(is_terminal_phase(phase), "{phase} must restart for re-pair");
+        }
+        for phase in [
+            "not-started",
+            "starting",
+            "pair-code-pending",
+            "connected",
+            "disconnected",
+        ] {
+            assert!(!is_terminal_phase(phase), "{phase} must reuse the bot");
+        }
     }
 
     #[test]
