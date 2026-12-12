@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // No org.jetbrains.kotlin.android: AGP 9 has built-in Kotlin support
+    // and applying the plugin is an error (CI run 48913501100).
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
