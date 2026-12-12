@@ -88,6 +88,7 @@ fun RustPostDialog(
     var postedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var showContacts by remember { mutableStateOf(false) }
+    var contactQuery by remember { mutableStateOf("") }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
 
@@ -313,11 +314,15 @@ fun RustPostDialog(
                     if (showContacts) {
                         if (contacts.isEmpty()) {
                             Text(
-                                "No synced contacts yet — send stays blocked.",
+                                "No synced contacts yet (0 named) — send stays blocked. Wait for sync or re-link.",
                                 color = WarningYellow, fontSize = 13.sp
                             )
                         }
-                        contacts.forEach { contact ->
+                        Text("${contacts.size} synced contacts", color = TextSecondary, fontSize = 12.sp)
+                        OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
+                            label = { Text("Search contacts") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth())
+                        contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
                             TextButton(
                                 onClick = { confirmContact = contact },
                                 enabled = !posting,
