@@ -70,6 +70,19 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
 
                 val selectedUri by viewModel.selectedUri.collectAsState()
+                var pendingCapCraftEdit by remember { mutableStateOf(false) }
+                LaunchedEffect(selectedUri, pendingCapCraftEdit) {
+                    val uri = selectedUri
+                    if (pendingCapCraftEdit && uri != null) {
+                        pendingCapCraftEdit = false
+                        startActivity(Intent(this@MainActivity, io.github.artcraftandroid.capcraft.MainActivity::class.java).apply {
+                            action = Intent.ACTION_SEND; type = "video/*"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        })
+                    }
+                }
                 val metadata by viewModel.metadata.collectAsState()
                 val bgFrameBitmap by viewModel.bgFrameBitmap.collectAsState()
                 val splitSegments by viewModel.splitSegments.collectAsState()
@@ -278,6 +291,13 @@ class MainActivity : ComponentActivity() {
                                 isLoadingMetadata = isLoadingMetadata,
                                 qualityOption = qualityOption,
                                 onPickVideo = {
+                                    pendingCapCraftEdit = false
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                onEditVideo = {
+                                    pendingCapCraftEdit = true
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                     )
@@ -688,6 +708,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun EmptyPickerScreen(
     onPickVideo: () -> Unit,
+    onEditVideo: () -> Unit = onPickVideo,
     modifier: Modifier = Modifier,
     isLoadingMetadata: Boolean = false,
     qualityOption: String = "1080p"
@@ -818,11 +839,19 @@ fun EmptyPickerScreen(
                 Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.select_video_from_gallery),
+                    text = "Quick Convert",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+        OutlinedButton(
+            onClick = onEditVideo,
+            enabled = !isLoadingMetadata,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Text(text = "Edit with CapCraft", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

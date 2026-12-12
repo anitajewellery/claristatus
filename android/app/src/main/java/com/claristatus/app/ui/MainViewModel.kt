@@ -277,12 +277,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onQualityOptionSelected(quality: String) {
-        if (_splitDurationMs.value > 30_000L && quality == "1080p") {
-            _qualityOption.value = "720p"
-        } else {
-            _qualityOption.value = quality
-        }
+        // Bani's rule: FHD splits into <=30s parts; HD is a single
+        // file up to 60s. Selecting quality sets the split length.
+        _qualityOption.value = quality
+        _splitDurationMs.value = if (quality == "1080p") 30_000L else 60_000L
         updatePreset()
+        val uri = _selectedUri.value ?: return
+        _selectedPartIndex.value = 1
+        recalculateSplits(uri, _overallTrimRange.value, _splitDurationMs.value)
     }
 
     fun onOverallTrimRangeChanged(newRange: TrimRange) {
