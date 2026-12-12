@@ -53,6 +53,19 @@ import com.claristatus.app.ui.components.*
 import com.claristatus.app.ui.theme.*
 
 class MainActivity : ComponentActivity() {
+    private var newShareUri by mutableStateOf<android.net.Uri?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_SEND) {
+            newShareUri = if (android.os.Build.VERSION.SDK_INT >= 33)
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else @Suppress("DEPRECATION") intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            intent.action = Intent.ACTION_MAIN
+            intent.removeExtra(Intent.EXTRA_STREAM)
+        }
+    }
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,16 +80,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             ClariStatusTheme {
                 val viewModel: MainViewModel = viewModel()
+                var pendingCapCraftEdit by remember { mutableStateOf(false) }
+                LaunchedEffect(newShareUri) {
+                    val u = newShareUri
+                    if (u != null) { pendingCapCraftEdit = false; viewModel.onVideoPicked(u); newShareUri = null }
+                }
                 LaunchedEffect(Unit) {
                     val shared = if (android.os.Build.VERSION.SDK_INT >= 33)
                         intent?.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
                     else @Suppress("DEPRECATION") intent?.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
-                    if (intent?.action == Intent.ACTION_SEND && shared != null) viewModel.onVideoPicked(shared)
+                    if (intent?.action == Intent.ACTION_SEND && shared != null) {
+                        pendingCapCraftEdit = false
+                        viewModel.onVideoPicked(shared)
+                        intent?.action = Intent.ACTION_MAIN
+                        intent?.removeExtra(Intent.EXTRA_STREAM)
+                    }
                 }
                 val context = LocalContext.current
 
                 val selectedUri by viewModel.selectedUri.collectAsState()
-                var pendingCapCraftEdit by remember { mutableStateOf(false) }
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
                     val uri = selectedUri
                     if (pendingCapCraftEdit && uri != null) {
