@@ -586,6 +586,11 @@ fun SessionHealthCard() {
             if (phase in listOf("starting", "disconnected") && attempts >= 1) {
                 TextButton(onClick = { showPairing = true }) { Text("Link WhatsApp") }
             }
+            TextButton(onClick = {
+                // Logout/re-link: drop session DB files; next start pairs fresh.
+                listOf("", "-wal", "-shm", "-journal").forEach { java.io.File(dbPath + it).delete() }
+                showPairing = true
+            }) { Text("Logout / re-link") }
             if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
             Text(
                 "Phase: $phase · $diag" + if (lastConnected != null) " · Last connected $lastConnected" else "",
