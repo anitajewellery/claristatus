@@ -101,6 +101,14 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 var editorCopying by remember { mutableStateOf(false) }
 
+                if (editorCopying) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Text("Preparing editor…")
+                        }
+                    }
+                }
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
                     val uri = selectedUri
