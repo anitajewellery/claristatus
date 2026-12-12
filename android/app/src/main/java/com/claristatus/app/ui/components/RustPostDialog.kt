@@ -169,7 +169,7 @@ fun RustPostDialog(
                         color = ErrorRed,
                         fontWeight = FontWeight.Bold
                     )
-                } else if (!connected && phone.length in 11..15 &&
+                } else if (!pairingOnly && !connected && phone.length in 11..15 &&
                     phase !in listOf(
                         "logged-out", "pair-error", "pair-code-error",
                         "pair-code-expired", "connect-failure", "error"
@@ -252,6 +252,7 @@ fun RustPostDialog(
                             fontSize = 13.sp
                         )
                     }
+                    if (!pairingOnly) {
                     Button(
                         onClick = {
                             posting = true
@@ -356,6 +357,7 @@ fun RustPostDialog(
                                 contentColor = ObsidianBackground
                             )
                         ) { Text("Confirm send", fontWeight = FontWeight.Bold) }
+                    }
                     }
                 }
 

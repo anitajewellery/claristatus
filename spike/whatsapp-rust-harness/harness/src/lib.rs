@@ -295,7 +295,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                 }
                 let age = g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0);
                 let attempts = RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst);
-                let stuck = phone.trim().is_empty() && stuck_restart(&cur, age, attempts);
+                let stuck = (phone.trim().is_empty() && stuck_restart(&cur, age, attempts)) || (!phone.trim().is_empty() && matches!(cur.as_str(), "starting" | "disconnected") && attempts >= 1);
                 if stuck {
                     RESTART_ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 }
