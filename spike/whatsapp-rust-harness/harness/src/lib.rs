@@ -51,6 +51,7 @@ struct Shared {
     // Counts-only contact/audience observation.
     contacts_seen: HashSet<String>,
     contacts: std::collections::HashMap<String, String>, // jid -> display name, native only
+    contact_handles: std::collections::HashMap<String, String>, // random handle -> jid
     contact_updates: u64,
     contact_full_sync_updates: u64,
     contact_removals: u64,
@@ -433,7 +434,10 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                 g.contacts_seen.insert(c.jid.to_string());
                                 let name = c.full_name.clone().filter(|n| !n.trim().is_empty())
                                     .or_else(|| c.first_name.clone().filter(|n| !n.trim().is_empty()));
-                                if let Some(name) = name { g.contacts.insert(c.jid.to_string(), name); }
+                                match name {
+                                    Some(name) => { g.contacts.insert(c.jid.to_string(), name); }
+                                    None => { g.contacts.remove(&c.jid.to_string()); }
+                                }
                             }
                             Event::ContactRemoved(c) => {
                                 g.contact_removals += 1;
@@ -863,11 +867,12 @@ mod tests {
     }
 }
 
-fn contact_handle(jid: &str) -> String {
-    // Opaque stable handle: FNV-1a hash, no JID/phone crosses JNI.
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in jid.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
-    format!("c{h:016x}")
+fn random_handle() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let mut x = (nanos as u64) ^ ((nanos >> 64) as u64) ^ (std::process::id() as u64) << 32;
+    x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+    format!("c{x:016x}")
 }
 #[no_mangle]
 pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeContacts(
@@ -875,10 +880,17 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeContacts(
 ) -> jstring {
     let guard = state().lock().unwrap();
     let Some(st) = guard.as_ref() else { return jstr(&mut env, "error: not started"); };
-    let shared = st.shared.lock().unwrap();
-    let mut rows: Vec<String> = shared.contacts.iter()
-        .map(|(jid, name)| format!("{}\t{}", contact_handle(jid), name.replace(['\t', '\n'], " ")))
-        .collect();
+    let mut shared = st.shared.lock().unwrap();
+    if shared.effective_phase() != "connected" {
+        return jstr(&mut env, "error: not connected");
+    }
+    shared.contact_handles.clear();
+    let mut rows: Vec<String> = Vec::new();
+    for (jid, name) in shared.contacts.clone() {
+        let handle = random_handle();
+        shared.contact_handles.insert(handle.clone(), jid);
+        rows.push(format!("{}\t{}", handle, name.replace(['\t', '\n'], " ")));
+    }
     rows.sort();
     jstr(&mut env, &rows.join("\n"))
 }
@@ -899,7 +911,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeSendVideoToConta
         if shared.effective_phase() != "connected" {
             return jstr(&mut env, "error: not connected");
         }
-        shared.contacts.keys().find(|j| contact_handle(j) == handle).cloned()
+        shared.contact_handles.get(&handle).cloned()
     };
     let Some(jid_str) = jid_str else { return jstr(&mut env, "error: stale contact handle"); };
     let result = st.runtime.block_on(async move {

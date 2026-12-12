@@ -86,6 +86,7 @@ fun RustPostDialog(
     var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var showContacts by remember { mutableStateOf(false) }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
 
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
@@ -333,13 +334,15 @@ fun RustPostDialog(
                                 posting = true
                                 scope.launch {
                                     val out = results.toMutableList()
+                                    val already = sentToContact[contact.first] ?: emptySet()
                                     for ((index, part) in parts.withIndex()) {
-                                        if (index in postedParts) continue
+                                        if (index in already) continue
                                         val evidence = sendPartToContact(context, part, contact.first)
                                         out += "Part ${index + 1}/${parts.size} to ${contact.second}: $evidence"
                                         results = out.toList()
                                         if (evidence.startsWith("error")) break
-                                        postedParts = postedParts + index
+                                        sentToContact = sentToContact +
+                                            (contact.first to ((sentToContact[contact.first] ?: emptySet()) + index))
                                     }
                                     posting = false
                                     confirmContact = null
