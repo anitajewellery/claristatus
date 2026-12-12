@@ -314,10 +314,11 @@ fun RustPostDialog(
                     if (showContacts) {
                         if (contacts.isEmpty()) {
                             Text(
-                                "No synced contacts yet — send stays blocked.",
+                                "No synced contacts yet (0 named) — send stays blocked. Wait for sync or re-link.",
                                 color = WarningYellow, fontSize = 13.sp
                             )
                         }
+                        Text("${contacts.size} synced contacts", color = TextSecondary, fontSize = 12.sp)
                         OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
                             label = { Text("Search contacts") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
