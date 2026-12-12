@@ -887,7 +887,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeContacts(
         return jstr(&mut env, "error: not connected");
     }
     // Stable per session: reuse existing handle per jid, purge removed.
-    shared.contact_handles.retain(|_, jid| shared.contacts.contains_key(jid));
+    let live: std::collections::HashSet<String> = shared.contacts.keys().cloned().collect();
+    shared.contact_handles.retain(|_, jid| live.contains(jid));
     let mut rows: Vec<String> = Vec::new();
     for (jid, name) in shared.contacts.clone() {
         let handle = match shared.contact_handles.iter().find(|(_, j)| *j == &jid) {
@@ -921,7 +922,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeSendVideoToConta
         if shared.effective_phase() != "connected" {
             return jstr(&mut env, "error: not connected");
         }
-        shared.contact_handles.get(&handle).cloned()
+        shared.contact_handles.get(&handle)
+            .filter(|jid| shared.contacts.contains_key(*jid)).cloned()
     };
     let Some(jid_str) = jid_str else { return jstr(&mut env, "error: stale contact handle"); };
     let result = st.runtime.block_on(async move {
