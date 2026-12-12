@@ -536,7 +536,12 @@ fun SessionHealthCard() {
     var startError by remember { mutableStateOf<String?>(null) }
     var lastConnected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
+        val sr = withContext(Dispatchers.IO) { SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
+        startError = when (sr) {
+            NativeResult.LibMissing -> "WhatsApp library missing"
+            is NativeResult.Failed -> "WhatsApp start failed"
+            is NativeResult.Ok -> null
+        }
         while (true) {
             val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
