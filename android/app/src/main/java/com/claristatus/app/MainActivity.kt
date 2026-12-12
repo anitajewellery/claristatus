@@ -873,6 +873,8 @@ fun EmptyPickerScreen(
                 )
             }
         }
+        com.claristatus.app.ui.components.SessionHealthCard()
+
         OutlinedButton(
             onClick = onEditVideo,
             enabled = !isLoadingMetadata,
