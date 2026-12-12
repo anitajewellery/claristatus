@@ -4,10 +4,14 @@ name: Build CapCraft APK
 # APK (convert + WhatsApp post + CapCraft editor) signed with the persistent
 # keystore. Adapted from CapCraft's release.yml (ffmpeg/sherpa/rust/ndk29)
 # plus the whatsapp-rust spike .so build from build-spike-apk.yml.
-# Manual dispatch only; builds an artifact, publishes nothing.
+# Manual dispatch, plus push to feat/capcraft while the workflow is not yet
+# on the default branch (GitHub cannot dispatch a workflow that only exists
+# on a feature branch). Builds an artifact, publishes nothing.
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/capcraft]
 
 permissions:
   contents: read
