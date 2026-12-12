@@ -533,7 +533,7 @@ fun SessionHealthCard() {
     var phase by remember { mutableStateOf("—") }
     var lastConnected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        nativeCall { WaSpike.nativeStart(dbPath, "") }
+        withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         while (true) {
             val raw = withContext(Dispatchers.IO) {
                 (nativeCall { WaSpike.nativeState() } as? NativeResult.Ok)?.value ?: ""
@@ -547,15 +547,16 @@ fun SessionHealthCard() {
     }
     val label = when (phase) {
         "connected" -> "WhatsApp connected"
-        "logged-out", "pair-code-error", "pair-code-expired", "error" -> "WhatsApp needs pairing"
-        else -> "WhatsApp resuming…"
+        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" -> "WhatsApp needs pairing"
+        "starting", "disconnected", "pair-code-pending" -> "WhatsApp resuming…"
+        else -> "WhatsApp status unknown"
     }
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
             Text(
-                if (lastConnected != null) "Last connected $lastConnected" else "Session resumes automatically",
+                if (lastConnected != null) "Last connected $lastConnected" else "Open Post to pair or check session",
                 color = TextSecondary, fontSize = 13.sp
             )
         }
