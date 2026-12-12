@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                 var editorCopying by remember { mutableStateOf(false) }
 
                 if (editorCopying) {
-                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
+                    androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Text("Preparing editor…")
