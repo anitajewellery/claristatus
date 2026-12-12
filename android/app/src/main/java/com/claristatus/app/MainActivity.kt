@@ -67,6 +67,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             ClariStatusTheme {
                 val viewModel: MainViewModel = viewModel()
+                LaunchedEffect(Unit) {
+                    val shared = if (android.os.Build.VERSION.SDK_INT >= 33)
+                        intent?.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                    else @Suppress("DEPRECATION") intent?.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+                    if (intent?.action == Intent.ACTION_SEND && shared != null) viewModel.onVideoPicked(shared)
+                }
                 val context = LocalContext.current
 
                 val selectedUri by viewModel.selectedUri.collectAsState()
