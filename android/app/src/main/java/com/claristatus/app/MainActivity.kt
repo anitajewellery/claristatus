@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                 var editorCopying by remember { mutableStateOf(false) }
 
                 if (editorCopying) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Text("Preparing editor…")
@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
                     val uri = selectedUri
-                    if (pendingCapCraftEdit && uri != null && !editorCopying) { editorCopying = true; try {
+                    if (pendingCapCraftEdit && uri != null) { while (editorCopying) kotlinx.coroutines.delay(200); editorCopying = true; try {
                         pendingCapCraftEdit = false
                         startActivity(Intent(this@MainActivity, io.github.artcraftandroid.capcraft.MainActivity::class.java).apply {
                             action = Intent.ACTION_SEND; type = "video/*"
