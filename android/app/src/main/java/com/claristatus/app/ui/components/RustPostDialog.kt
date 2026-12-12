@@ -60,7 +60,8 @@ data class RustPostPart(
 @Composable
 fun RustPostDialog(
     parts: List<RustPostPart>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    pairingOnly: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -148,13 +149,14 @@ fun RustPostDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    "Post to WhatsApp Status",
+                    if (pairingOnly) "Link WhatsApp" else "Post to WhatsApp Status",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (parts.size == 1) "Converted file posts as-is."
+                    if (pairingOnly) "Pair this phone with WhatsApp."
+                    else if (parts.size == 1) "Converted file posts as-is."
                     else "${parts.size} parts post in order, as converted.",
                     color = TextSecondary,
                     fontSize = 13.sp
@@ -534,6 +536,8 @@ fun SessionHealthCard() {
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
     var phase by remember { mutableStateOf("—") }
     var diag by remember { mutableStateOf("") }
+    var attempts by remember { mutableStateOf(0) }
+    var showPairing by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
     var lastConnected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -548,6 +552,7 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
+            attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
             diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
@@ -578,6 +583,10 @@ fun SessionHealthCard() {
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
+            if (phase in listOf("starting", "disconnected") && attempts >= 1) {
+                TextButton(onClick = { showPairing = true }) { Text("Link WhatsApp") }
+            }
+            if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
             Text(
                 "Phase: $phase · $diag" + if (lastConnected != null) " · Last connected $lastConnected" else "",
                 color = TextSecondary, fontSize = 13.sp
