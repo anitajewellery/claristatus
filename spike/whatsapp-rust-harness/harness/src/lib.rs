@@ -50,6 +50,7 @@ struct Shared {
     last_error: Option<String>,
     // Counts-only contact/audience observation.
     contacts_seen: HashSet<String>,
+    contacts: std::collections::HashMap<String, String>, // jid -> display name, native only
     contact_updates: u64,
     contact_full_sync_updates: u64,
     contact_removals: u64,
@@ -430,10 +431,14 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                     g.contact_full_sync_updates += 1;
                                 }
                                 g.contacts_seen.insert(c.jid.to_string());
+                                let name = c.full_name.clone().filter(|n| !n.trim().is_empty())
+                                    .or_else(|| c.first_name.clone().filter(|n| !n.trim().is_empty()));
+                                if let Some(name) = name { g.contacts.insert(c.jid.to_string(), name); }
                             }
                             Event::ContactRemoved(c) => {
                                 g.contact_removals += 1;
                                 g.contacts_seen.remove(&c.jid.to_string());
+                                g.contacts.remove(&c.jid.to_string());
                             }
                             Event::ContactSyncRequested(_) => {
                                 g.contact_sync_requests += 1;
@@ -855,5 +860,72 @@ mod tests {
         assert_eq!(jpeg_dimensions(&jpg).unwrap(), (108, 192));
         assert!(jpeg_dimensions(b"not a jpeg").is_err());
         assert!(jpeg_dimensions(&[0xFF, 0xD8, 0xFF, 0xD9]).is_err());
+    }
+}
+
+fn contact_handle(jid: &str) -> String {
+    // Opaque stable handle: FNV-1a hash, no JID/phone crosses JNI.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in jid.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
+    format!("c{h:016x}")
+}
+#[no_mangle]
+pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeContacts(
+    mut env: JNIEnv, _c: JClass,
+) -> jstring {
+    let guard = state().lock().unwrap();
+    let Some(st) = guard.as_ref() else { return jstr(&mut env, "error: not started"); };
+    let shared = st.shared.lock().unwrap();
+    let mut rows: Vec<String> = shared.contacts.iter()
+        .map(|(jid, name)| format!("{}\t{}", contact_handle(jid), name.replace(['\t', '\n'], " ")))
+        .collect();
+    rows.sort();
+    jstr(&mut env, &rows.join("\n"))
+}
+#[no_mangle]
+pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeSendVideoToContact(
+    mut env: JNIEnv, _c: JClass,
+    handle: JString, path: JString, thumb_path: JString,
+    duration_s: i32, caption: JString, width: i32, height: i32,
+) -> jstring {
+    let (handle, path, thumb, caption) = (
+        get_string(&mut env, &handle), get_string(&mut env, &path),
+        get_string(&mut env, &thumb_path), get_string(&mut env, &caption));
+    let guard = state().lock().unwrap();
+    let Some(st) = guard.as_ref() else { return jstr(&mut env, "error: not started"); };
+    let Some(client) = st.client.clone() else { return jstr(&mut env, "error: no client"); };
+    let jid_str = {
+        let shared = st.shared.lock().unwrap();
+        if shared.effective_phase() != "connected" {
+            return jstr(&mut env, "error: not connected");
+        }
+        shared.contacts.keys().find(|j| contact_handle(j) == handle).cloned()
+    };
+    let Some(jid_str) = jid_str else { return jstr(&mut env, "error: stale contact handle"); };
+    let result = st.runtime.block_on(async move {
+        let thumbnail = std::fs::read(&thumb).map_err(|e| anyhow::anyhow!("thumbnail read: {e}"))?;
+        let (thumb_w, thumb_h) = jpeg_dimensions(&thumbnail).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let data = std::fs::read(&path)?;
+        let upload = client.upload(data, MediaType::Video, UploadOptions::new()).await
+            .map_err(|e| anyhow::anyhow!("upload: {e}"))?;
+        let evidence = format!("file_length={} file_sha256={} width={} height={} thumb_bytes={} thumb_width={thumb_w} thumb_height={thumb_h}",
+            upload.file_length, hex(&upload.file_sha256), width, height, thumbnail.len());
+        let mut opts = whatsapp_rust::media::VideoOptions::default()
+            .with_jpeg_thumbnail(thumbnail)
+            .with_duration_seconds(duration_s.max(0) as u32);
+        if !caption.is_empty() { opts = opts.with_caption(caption); }
+        let mut msg = whatsapp_rust::media::video_message(upload, opts);
+        if let Some(vm) = msg.video_message.as_option_mut() {
+            vm.width = Some(width.max(0) as u32);
+            vm.height = Some(height.max(0) as u32);
+        }
+        let jid: Jid = jid_str.parse().map_err(|e| anyhow::anyhow!("jid parse: {e}"))?;
+        let sent = client.send_message(jid, msg).await
+            .map_err(|e| anyhow::anyhow!("send_message: {e}"))?;
+        Ok::<_, anyhow::Error>(format!("ok {evidence} stanza_id={:?}", sent.stanza_id()))
+    });
+    match result {
+        Ok(s) => jstr(&mut env, &s),
+        Err(e) => jstr(&mut env, &format!("error: {e:#}")),
     }
 }

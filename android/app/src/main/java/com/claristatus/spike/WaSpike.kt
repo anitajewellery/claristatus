@@ -59,6 +59,12 @@ object WaSpike {
      * Evidence proves upload bytes as-is only; quality needs
      * received-file numbers from Bani's phone test.
      */
+    /** Lines "handle\tDisplay Name"; opaque handles only, no JIDs. */
+    external fun nativeContacts(): String
+    external fun nativeSendVideoToContact(
+        handle: String, path: String, thumbPath: String, durationS: Int,
+        caption: String, width: Int, height: Int
+    ): String
     external fun nativePostVideoStatus(
         path: String, thumbPath: String, durationS: Int, caption: String,
         width: Int, height: Int
