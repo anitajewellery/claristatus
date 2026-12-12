@@ -895,6 +895,7 @@ fun EmptyPickerScreen(
             }
         }
         com.claristatus.app.ui.components.SessionHealthCard()
+        com.claristatus.app.ui.components.RecentProjectsCard()
 
         OutlinedButton(
             onClick = onEditVideo,
