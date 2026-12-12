@@ -88,6 +88,7 @@ fun RustPostDialog(
     var postedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var showContacts by remember { mutableStateOf(false) }
+    var contactQuery by remember { mutableStateOf("") }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
 
@@ -317,7 +318,10 @@ fun RustPostDialog(
                                 color = WarningYellow, fontSize = 13.sp
                             )
                         }
-                        contacts.forEach { contact ->
+                        OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
+                            label = { Text("Search contacts") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth())
+                        contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
                             TextButton(
                                 onClick = { confirmContact = contact },
                                 enabled = !posting,
