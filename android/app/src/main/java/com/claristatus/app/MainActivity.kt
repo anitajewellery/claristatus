@@ -466,7 +466,7 @@ class MainActivity : ComponentActivity() {
                                                         Toast.LENGTH_LONG
                                                     ).show()
                                                 }
-                                        } finally { editorCopying = false }
+                                        } finally { editorCopying = false } }
                                     },
                                     editSummary = if (isEdited) editSettings.summary() else "",
                                     onCompress = {
