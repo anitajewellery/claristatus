@@ -1,11 +1,17 @@
 package com.claristatus.app
 
-import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 
-class ClariStatusApp : Application() {
+/**
+ * Extends CapCraft's Application so the editor engine (UniFFI/Rust init,
+ * TMPDIR/HOME setup, onTrimMemory) starts exactly as upstream expects;
+ * CapCraft's MainActivity casts `application as CapCraftApplication`.
+ * Engine init is lazy (first editor open), so quick convert + post pays
+ * nothing for the editor.
+ */
+class ClariStatusApp : io.github.artcraftandroid.capcraft.CapCraftApplication() {
 
     companion object {
         const val NOTIFICATION_CHANNEL_ID = "claristatus_processing_channel"

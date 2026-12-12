@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -54,6 +55,7 @@ fun PureStatusEditorCard(
     onToggleRotationIntro: (Boolean) -> Unit = {},
     onToggleTrimEditor: () -> Unit,
     onOpenEditStep: () -> Unit = {},
+    onOpenCapCraftEditor: () -> Unit = {},
     editSummary: String = "",
     onCompress: () -> Unit,
     modifier: Modifier = Modifier
@@ -245,6 +247,7 @@ fun PureStatusEditorCard(
                 // Edit is optional: Compress below works without it,
                 // exactly as before (quick convert + post path).
                 Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -302,6 +305,37 @@ fun PureStatusEditorCard(
                             )
                             Text(
                                 text = stringResource(R.string.edit_video),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = EditorInkStrong,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                    // CapCraft full editor (AGPL submodule). Optional:
+                    // Compress below works without it, exactly as before.
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onOpenCapCraftEditor() },
+                        shape = RoundedCornerShape(20.dp),
+                        color = EditorPanelBackground,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, EditorBorderLight)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Movie,
+                                contentDescription = stringResource(R.string.capcraft_editor),
+                                tint = EditorInkStrong,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.capcraft_editor),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = EditorInkStrong,
