@@ -190,6 +190,15 @@ class MainActivity : ComponentActivity() {
                     if (transcodeState !is TranscodeState.Processing) {
                         showCancelConfirm = false
                     }
+                    when (val s = transcodeState) {
+                        is TranscodeState.Success ->
+                            com.claristatus.app.domain.RecentProjects.add(context, s.outputFile, qualityOption)
+                        is TranscodeState.BatchSuccess ->
+                            s.completedParts.mapNotNull { it.outputFile }.forEach {
+                                com.claristatus.app.domain.RecentProjects.add(context, it, qualityOption)
+                            }
+                        else -> {}
+                    }
                 }
 
                 BackHandler {
