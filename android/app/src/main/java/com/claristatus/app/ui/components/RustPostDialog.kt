@@ -599,7 +599,7 @@ fun RecentProjectsCard() {
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Recent projects", color = TextPrimary, fontWeight = FontWeight.Bold)
-            items.take(5).forEach { item ->
+            items.forEach { item ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(item.label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     TextButton(onClick = { repost = item }) { Text("Repost") }
