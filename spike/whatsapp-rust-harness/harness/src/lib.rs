@@ -240,6 +240,19 @@ fn jpeg_dimensions(data: &[u8]) -> Result<(u32, u32), String> {
     Err("thumbnail JPEG has no SOF segment".to_string())
 }
 
+fn phase_needs_restart(phase: &str) -> bool {
+    matches!(phase, "logged-out" | "pair-error" | "pair-code-error" | "pair-code-expired" | "connect-failure" | "error")
+}
+#[cfg(test)]
+mod phase_tests {
+    use super::phase_needs_restart;
+    #[test]
+    fn reuse_vs_restart() {
+        for p in ["starting", "pair-code-pending", "connected", "disconnected"] { assert!(!phase_needs_restart(p), "{p}"); }
+        for p in ["logged-out", "pair-error", "pair-code-error", "pair-code-expired", "error"] { assert!(phase_needs_restart(p), "{p}"); }
+    }
+}
+
 /// Start bot. db_path: app-private sqlite path (session persists there;
 /// Android side must exclude it from backup/transfer).
 /// phone: digits with country code, or empty to resume existing session only.
@@ -258,10 +271,12 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
         let mut guard = state().lock().unwrap();
         if let Some(existing) = guard.as_ref() {
             let phase = existing.shared.lock().unwrap().effective_phase().to_string();
-            let terminal = matches!(phase.as_str(), "logged-out" | "pair-error" | "connect-failure" | "error");
+            let terminal = phase_needs_restart(&phase);
             if terminal && !phone.trim().is_empty() {
-                // Re-pair path: drop dead session owner, fall through to fresh start.
-                *guard = None;
+                // Re-pair: take stale owner, drop outside lock below.
+                let stale = guard.take();
+                drop(guard);
+                drop(stale);
             } else {
                 // Reuse existing session/bot; UI polls nativeState recovery.
                 return jstr(&mut env, "ok");
