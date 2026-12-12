@@ -524,3 +524,40 @@ internal fun parseContacts(raw: String): List<Pair<String, String>> =
         val t = line.split("\t", limit = 2)
         if (t.size == 2 && t[0].isNotBlank() && t[1].isNotBlank()) t[0] to t[1] else null
     }.sortedBy { it.second.lowercase() }
+
+/** Session health card: connected/resuming/terminal, no phone shown. */
+@Composable
+fun SessionHealthCard() {
+    val context = LocalContext.current
+    val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
+    var phase by remember { mutableStateOf("—") }
+    var lastConnected by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        nativeCall { WaSpike.nativeStart(dbPath, "") }
+        while (true) {
+            val raw = withContext(Dispatchers.IO) {
+                (nativeCall { WaSpike.nativeState() } as? NativeResult.Ok)?.value ?: ""
+            }
+            phase = kv(raw, "phase") ?: "—"
+            if (phase == "connected") {
+                lastConnected = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+            }
+            delay(2_000)
+        }
+    }
+    val label = when (phase) {
+        "connected" -> "WhatsApp connected"
+        "logged-out", "pair-code-error", "pair-code-expired", "error" -> "WhatsApp needs pairing"
+        else -> "WhatsApp resuming…"
+    }
+    Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
+            Text(
+                if (lastConnected != null) "Last connected $lastConnected" else "Session resumes automatically",
+                color = TextSecondary, fontSize = 13.sp
+            )
+        }
+    }
+}
