@@ -533,7 +533,7 @@ fun SessionHealthCard() {
     var phase by remember { mutableStateOf("—") }
     var lastConnected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeStart(dbPath, "") } }
+        withContext(Dispatchers.IO) { SessionStartGuard.startOnce { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
         while (true) {
             val raw = withContext(Dispatchers.IO) {
                 (nativeCall { WaSpike.nativeState() } as? NativeResult.Ok)?.value ?: ""
@@ -545,10 +545,11 @@ fun SessionHealthCard() {
             delay(2_000)
         }
     }
-    val label = when (phase) {
-        "connected" -> "WhatsApp connected"
-        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" -> "WhatsApp needs pairing"
-        "starting", "disconnected", "pair-code-pending" -> "WhatsApp resuming…"
+    val label = when {
+        phase == "connected" -> "WhatsApp connected"
+        phase == "pair-code-pending" -> "Pairing code waiting"
+        phase.startsWith("stream-") || phase in listOf("logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error") -> "WhatsApp needs pairing"
+        phase in listOf("starting", "disconnected") -> "WhatsApp resuming…"
         else -> "WhatsApp status unknown"
     }
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
@@ -560,5 +561,12 @@ fun SessionHealthCard() {
                 color = TextSecondary, fontSize = 13.sp
             )
         }
+    }
+}
+
+object SessionStartGuard {
+    @Volatile private var started = false
+    @Synchronized fun startOnce(block: () -> Unit) {
+        if (!started) { started = true; block() }
     }
 }
