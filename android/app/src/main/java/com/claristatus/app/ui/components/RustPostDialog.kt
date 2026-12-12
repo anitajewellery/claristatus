@@ -547,6 +547,13 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
+            if (phase in listOf("starting", "disconnected")) {
+                // Bounded trigger: native decides stuck by phase-age,
+                // attempt cap and backoff; reuse is a no-op before that.
+                withContext(Dispatchers.IO) {
+                    SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
+                }
+            }
             if (phase == "connected") { startError = null
                 lastConnected = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
             }
@@ -570,7 +577,7 @@ fun SessionHealthCard() {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
             Text(
-                if (lastConnected != null) "Last connected $lastConnected" else "Open Post to pair or check session",
+                "Phase: $phase" + if (lastConnected != null) " · Last connected $lastConnected" else "",
                 color = TextSecondary, fontSize = 13.sp
             )
         }

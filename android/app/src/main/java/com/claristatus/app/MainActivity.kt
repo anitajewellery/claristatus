@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.claristatus.app.data.model.CompressionPreset
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
@@ -97,18 +98,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                var editorCopying by remember { mutableStateOf(false) }
 
+                if (editorCopying) {
+                    androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Text("Preparing editor…")
+                        }
+                    }
+                }
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
                     val uri = selectedUri
-                    if (pendingCapCraftEdit && uri != null) {
+                    if (pendingCapCraftEdit && uri != null) { while (editorCopying) kotlinx.coroutines.delay(200); editorCopying = true; try {
                         pendingCapCraftEdit = false
                         startActivity(Intent(this@MainActivity, io.github.artcraftandroid.capcraft.MainActivity::class.java).apply {
                             action = Intent.ACTION_SEND; type = "video/*"
-                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_STREAM, copyForEditor(context, uri))
                             putExtra(com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF, true)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         })
+                        } finally { editorCopying = false }
                     }
                 }
                 val metadata by viewModel.metadata.collectAsState()
@@ -432,14 +444,14 @@ class MainActivity : ComponentActivity() {
                                     onOpenEditStep = { viewModel.toggleEditStep(true) },
                                     onOpenCapCraftEditor = {
                                         val uri = selectedUri
-                                        if (uri != null) {
+                                        if (uri != null && !editorCopying) scope.launch { editorCopying = true; Toast.makeText(context, "Preparing editor…", Toast.LENGTH_SHORT).show(); try {
                                             val intent = Intent(
                                                 context,
                                                 io.github.artcraftandroid.capcraft.MainActivity::class.java
                                             ).apply {
                                                 action = Intent.ACTION_SEND
                                                 type = "video/*"
-                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                putExtra(Intent.EXTRA_STREAM, copyForEditor(context, uri))
                                                 putExtra(
                                                     com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF,
                                                     true
@@ -454,7 +466,7 @@ class MainActivity : ComponentActivity() {
                                                         Toast.LENGTH_LONG
                                                     ).show()
                                                 }
-                                        }
+                                        } finally { editorCopying = false } }
                                     },
                                     editSummary = if (isEdited) editSettings.summary() else "",
                                     onCompress = {
@@ -915,3 +927,23 @@ fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
         }
     }
 }
+
+/** Copy picked video to app cache so CapCraft timeline can seek/thumbnail
+ *  a real file (picker Uris can preview but give blank timeline strips). */
+suspend fun copyForEditor(context: android.content.Context, uri: android.net.Uri): android.net.Uri =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
+        val dir = java.io.File(context.cacheDir, "editor").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val ext = android.webkit.MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(context.contentResolver.getType(uri)) ?: "mp4"
+        val out = java.io.File(dir, "input-${System.currentTimeMillis()}.$ext")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            } ?: return@withContext uri
+        } catch (e: Exception) { out.delete(); throw e }
+        if (out.length() == 0L) { out.delete(); return@withContext uri }
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", out)
+    }.getOrDefault(uri)
+    }
