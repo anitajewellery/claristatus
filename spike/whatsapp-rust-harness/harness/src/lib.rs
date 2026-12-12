@@ -254,10 +254,19 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
 ) -> jstring {
     let db = get_string(&mut env, &db_path);
     let phone = get_string(&mut env, &phone);
-    if state().lock().unwrap().is_some() {
-        // Reuse existing session/bot in this process; UI polls nativeState
-        // for disconnected -> connecting -> connected recovery.
-        return jstr(&mut env, "ok");
+    {
+        let mut guard = state().lock().unwrap();
+        if let Some(existing) = guard.as_ref() {
+            let phase = existing.shared.lock().unwrap().effective_phase().to_string();
+            let terminal = matches!(phase.as_str(), "logged-out" | "pair-error" | "connect-failure" | "error");
+            if terminal && !phone.trim().is_empty() {
+                // Re-pair path: drop dead session owner, fall through to fresh start.
+                *guard = None;
+            } else {
+                // Reuse existing session/bot; UI polls nativeState recovery.
+                return jstr(&mut env, "ok");
+            }
+        }
     }
     let shared = Arc::new(Mutex::new(Shared {
         phase: "starting".to_string(),
