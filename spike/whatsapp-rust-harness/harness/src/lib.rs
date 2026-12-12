@@ -255,10 +255,9 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
     let db = get_string(&mut env, &db_path);
     let phone = get_string(&mut env, &phone);
     if state().lock().unwrap().is_some() {
-        return jstr(
-            &mut env,
-            "error: already started in this process; force-stop and reopen the app to retry",
-        );
+        // Reuse existing session/bot in this process; UI polls nativeState
+        // for disconnected -> connecting -> connected recovery.
+        return jstr(&mut env, "ok");
     }
     let shared = Arc::new(Mutex::new(Shared {
         phase: "starting".to_string(),
