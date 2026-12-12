@@ -385,6 +385,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                             }
                             Event::LoggedOut(_) => {
                                 g.phase = "logged-out".to_string();
+                                g.contacts.clear();
+                                g.contact_handles.clear();
                             }
                             // Failure events -> phase + last_error, using
                             // only non-identifying fields: PairError also
