@@ -519,6 +519,18 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
     }
 }
 
+/// Drop bot/session owner outside state lock (logout/re-link).
+#[no_mangle]
+pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeLogout(
+    mut env: JNIEnv,
+    _c: JClass,
+) -> jstring {
+    let old = { state().lock().unwrap().take() };
+    drop(old);
+    RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
+    jstr(&mut env, "ok")
+}
+
 /// Current pair code, or "" when none / expired / already connected.
 /// Expiry is distinct in nativeState (phase=pair-code-expired); an expired
 /// code is never handed out again.

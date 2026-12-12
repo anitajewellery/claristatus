@@ -590,6 +590,7 @@ fun SessionHealthCard() {
             }
             TextButton(onClick = {
                 // Logout/re-link: drop session DB files; next start pairs fresh.
+                nativeCall { WaSpike.nativeLogout() }
                 listOf("", "-wal", "-shm", "-journal").forEach { java.io.File(dbPath + it).delete() }
                 showPairing = true
             }) { Text("Logout / re-link") }

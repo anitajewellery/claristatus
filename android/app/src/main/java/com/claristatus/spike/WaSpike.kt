@@ -23,6 +23,7 @@ object WaSpike {
 
     /** Current pair code, or "" when none / expired / connected. */
     external fun nativePairCode(): String
+    external fun nativeLogout(): String
 
     /**
      * Distinct phases, never collapsed:
