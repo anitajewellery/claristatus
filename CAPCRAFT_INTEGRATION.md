@@ -1,8 +1,8 @@
 # CapCraft integration (feat/capcraft)
 
-Status: prepared, **not merged, not published**. Build proof is the
-`build-capcraft-apk.yml` workflow (manual dispatch); no local build was run
-for this branch.
+Status: on `feat/capcraft` (PR #35), merge gated on Friday's clearance
+of the licence-assets + session-recovery fix. Build proof is the
+`build-capcraft-apk.yml` workflow; no local build was run for this branch.
 
 ## What this branch does
 
