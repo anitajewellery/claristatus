@@ -101,6 +101,11 @@ jobs:
 
       - name: Build whatsapp-rust spike .so (API 29)
         run: |
+          # Default toolchain needs the Android target too: the earlier
+          # rustup step installed it only for CapCraft's pinned toolchain
+          # (working-directory capcraft/src), and this harness builds
+          # outside that tree. Same step as build-spike-apk.yml.
+          rustup target add aarch64-linux-android
           TC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
           export CC_aarch64_linux_android=$TC/aarch64-linux-android29-clang
           export CXX_aarch64_linux_android=$TC/aarch64-linux-android29-clang++
