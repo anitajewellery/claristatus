@@ -1,5 +1,7 @@
 package com.claristatus.app
 
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -101,6 +103,27 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     if (uri != null) {
                         viewModel.onVideoPicked(uri)
+                    }
+                }
+
+
+                // CapCraft editor: SEND the selected video to CapCraft's
+                // MainActivity (same APK, library module, exported=false)
+                // with the claristatus_handoff extra. Its export returns
+                // RESULT_OK with the exported cache file's path in the
+                // claristatus_export_path extra; that file is copied into
+                // a cache intermediate and feeds the existing conversion
+                // pipeline via viewModel.onCapCraftExported(). Cancelling
+                // leaves the selection untouched, so quick convert + post
+                // still works.
+                val capCraftLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    val exportedPath = result.data?.getStringExtra(
+                        com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_EXPORT_PATH
+                    )
+                    if (result.resultCode == Activity.RESULT_OK && !exportedPath.isNullOrBlank()) {
+                        viewModel.onCapCraftExported(exportedPath)
                     }
                 }
 
@@ -359,6 +382,32 @@ class MainActivity : ComponentActivity() {
                                     onToggleRotationIntro = { enabled -> viewModel.setAddRotationIntro(enabled) },
                                     onToggleTrimEditor = { viewModel.toggleTrimEditor(true) },
                                     onOpenEditStep = { viewModel.toggleEditStep(true) },
+                                    onOpenCapCraftEditor = {
+                                        val uri = selectedUri
+                                        if (uri != null) {
+                                            val intent = Intent(
+                                                context,
+                                                io.github.artcraftandroid.capcraft.MainActivity::class.java
+                                            ).apply {
+                                                action = Intent.ACTION_SEND
+                                                type = "video/*"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                putExtra(
+                                                    com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_HANDOFF,
+                                                    true
+                                                )
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            runCatching { capCraftLauncher.launch(intent) }
+                                                .onFailure {
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(R.string.capcraft_editor_failed),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                        }
+                                    },
                                     editSummary = if (isEdited) editSettings.summary() else "",
                                     onCompress = {
                                         viewModel.startBatchCompression(context)

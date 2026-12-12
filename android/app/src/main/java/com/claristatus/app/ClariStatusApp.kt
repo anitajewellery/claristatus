@@ -5,6 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 
+/**
+ * Plain Application: the CapCraft editor library no longer needs an
+ * Application subclass (its engine init is the CapCraftEngine singleton,
+ * started lazily on first editor open), so quick convert + post pays
+ * nothing for the editor.
+ */
 class ClariStatusApp : Application() {
 
     companion object {

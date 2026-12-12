@@ -1,18 +1,20 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // No org.jetbrains.kotlin.android: AGP 9 has built-in Kotlin support
+    // and applying the plugin is an error (CI run 48913501100).
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.claristatus.app"
-    compileSdk = 36
+    compileSdk = 37
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.claristatus.app"
-        minSdk = 26
+        minSdk = 29 // Android 10+: CapCraft's floor (cargo-ndk --platform 29). Drops API 26-28.
         targetSdk = 36
-        versionCode = 3
+        versionCode = 4
         versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,6 +38,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            ndk {
+                // CapCraft engine + whatsapp-rust .so are arm64-v8a only.
+                abiFilters += "arm64-v8a"
+            }
             signingConfig = if (!System.getenv("CLARISTATUS_KEYSTORE_PATH").isNullOrBlank())
                 signingConfigs.getByName("persistent") else signingConfigs.getByName("debug")
             proguardFiles(
@@ -66,9 +72,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    // AGP 9 / Kotlin 2.3: kotlinOptions DSL is gone; use the kotlin extension.
+    // (Configured below, outside the android block.)
 
     buildFeatures {
         compose = true
@@ -80,15 +85,18 @@ android {
 }
 
 dependencies {
+    // CapCraft video editor (AGPL-3.0-or-later, submodule library module).
+    implementation(project(":capcraft"))
+
     // Core AndroidX & Coroutines
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     // Jetpack Compose (BOM)
-    val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
@@ -97,7 +105,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.activity:activity-compose:1.11.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -118,4 +126,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }

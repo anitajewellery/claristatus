@@ -1,11 +1,11 @@
 # ClariStatus 🎬✨
 
-[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](LICENSE)
-[![Android](https://img.shields.io/badge/Platform-Android%208.0%2B-green.svg)](https://developer.android.com)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![Android](https://img.shields.io/badge/Platform-Android%2010%2B-green.svg)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Language-Kotlin%20%7C%20Jetpack%20Compose-purple.svg)](https://kotlinlang.org)
 [![Companion](https://img.shields.io/badge/PC%20Companion-Electron%20%7C%20Baileys-brightgreen.svg)](https://github.com/WhiskeySockets/Baileys)
 
-**ClariStatus** is a 100% free, private, and source-available video compressor and WhatsApp Status optimizer for Android paired with an optional Desktop Companion. It bypasses WhatsApp's aggressive status degradation, delivering crisp **1080p Full HD (1152 × 1920 @ 3.2 Mbps)** and **720p HD (768 × 1280 @ 2.2 Mbps)** status videos with **zero ads, zero subscriptions, zero coin paywalls, and zero external cloud servers**.
+**ClariStatus** is a 100% free, private, and open-source (AGPL-3.0-or-later) video compressor and WhatsApp Status optimizer for Android paired with an optional Desktop Companion. It bypasses WhatsApp's aggressive status degradation, delivering crisp **1080p Full HD (1152 × 1920 @ 3.2 Mbps)** and **720p HD (768 × 1280 @ 2.2 Mbps)** status videos with **zero ads, zero subscriptions, zero coin paywalls, and zero external cloud servers**.
 
 ---
 
@@ -106,7 +106,10 @@ graph TD
 │   ├── package.json
 │   └── README.md                            # PC Companion quick-start guide
 │
-├── LICENSE                                  # Source-Available License (All Rights Reserved)
+├── LICENSE                                  # GNU AGPL-3.0-or-later
+├── NOTICE                                   # Copyright + CapCraft/Concat notices
+├── THIRD_PARTY_NOTICES.md                   # FFmpeg, sherpa-onnx, fonts, Media3, ...
+├── capcraft/                                # CapCraft editor (git submodule, AGPL-3.0-or-later)
 └── README.md
 ```
 
@@ -115,7 +118,7 @@ graph TD
 ## 🛠️ Getting Started
 
 ### 1. Build and Install the Android App
-**Prerequisites:** Android Studio or Android SDK (API 26+ minSdk, JDK 17).
+**Prerequisites:** Android Studio or Android SDK (API 29+ minSdk — Android 10+, arm64-v8a only, JDK 21), plus the CapCraft native toolchain for the editor module (Rust + cargo-ndk, NDK 29, FFmpeg/sherpa-onnx — see `CAPCRAFT_INTEGRATION.md`; CI workflow `build-capcraft-apk.yml` is the reference build). Clone with submodules: `git clone --recurse-submodules ...` (the CapCraft library conversion lives in the submodule fork; no patches are applied at build time).
 
 ```bash
 # Clone the repository
@@ -187,11 +190,26 @@ If the Android app reports `failed to connect to /<PC-IP>:3000`:
 
 ## 📜 License
 
-This project is **Source-Available (All Rights Reserved)** — see [`LICENSE`](LICENSE) for full terms.
+ClariStatus is licensed under the **GNU Affero General Public License, version 3
+or (at your option) any later version (AGPL-3.0-or-later)** — see
+[`LICENSE`](LICENSE), [`NOTICE`](NOTICE) and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ```text
 ClariStatus - WhatsApp Status HD & Full HD Video Compressor
-Copyright (C) 2026 Banishwor. All Rights Reserved.
+Copyright (C) 2026 Banishwor Athokpam and the ClariStatus contributors.
 ```
 
-You may view and build this repository for **personal, non-commercial use only**. Redistributing binaries or publishing clones/forks to the Google Play Store or any other distribution platform without written permission is strictly prohibited.
+This combined work includes the **CapCraft** video editor
+(`bearcraft-studios/capcraft-android`, git submodule under `capcraft/`, engine
+crates from Concat), which is AGPL-3.0-or-later, so the whole combined work is
+distributed under AGPL-3.0-or-later. You may use, study, modify and redistribute
+it under that licence, provided you preserve the licence and copyright notices
+and make the complete corresponding source available (this repository at the
+exact commit built, including the submodule pointer).
+Under AGPL section 13, if you run a modified version that users interact with
+over a network (for example a hosted companion), those users must be offered
+its corresponding source. The CapCraft/Concat names and icons are not
+trademarks of this project. Earlier ClariStatus releases under the
+Source-Available (All Rights Reserved) licence remain under that licence; the
+AGPL applies from the first release that includes CapCraft code.

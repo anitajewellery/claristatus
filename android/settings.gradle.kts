@@ -21,3 +21,10 @@ dependencyResolutionManagement {
 
 rootProject.name = "ClariStatus"
 include(":app")
+
+// CapCraft editor as a library module, straight from the submodule checkout
+// (fork banishwor/capcraft-android, branch claristatus-library-handoff:
+// proper library conversion + ClariStatus export handoff, no patches).
+include(":capcraft")
+project(":capcraft").projectDir =
+    file("../capcraft/src/crates/capcraft-android/android/app")

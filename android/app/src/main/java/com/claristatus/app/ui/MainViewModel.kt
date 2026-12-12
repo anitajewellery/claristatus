@@ -48,6 +48,20 @@ import java.io.File
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        /**
+         * Handoff contract with the CapCraft editor library (fork
+         * banishwor/capcraft-android, ClariStatusHandoff): MainActivity sends
+         * the selected video with ACTION_SEND + EXTRA_STREAM +
+         * [EXTRA_CAPCRAFT_HANDOFF] = true; CapCraft presets export to
+         * 1440 short side / 50 Mbps and, instead of publishing to
+         * Movies/CapCraft, returns RESULT_OK with the exported cache file's
+         * path (String) in [EXTRA_CAPCRAFT_EXPORT_PATH].
+         */
+        const val EXTRA_CAPCRAFT_HANDOFF = "claristatus_handoff"
+        const val EXTRA_CAPCRAFT_EXPORT_PATH = "claristatus_export_path"
+    }
+
     private val metadataExtractor = VideoMetadataExtractor(application)
 
     // Bound CompressionService: the service owns encode work; this ViewModel
@@ -480,6 +494,98 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } finally {
                 _editExportProgress.value = null
+            }
+        }
+    }
+
+    /**
+     * CapCraft editor result: copy the exported file into cache as the edit
+     * intermediate and point the existing conversion pipeline at it, exactly
+     * like applyEdit() does for the Media3 edit step. Encode specs are NOT
+     * touched: conversion still produces 1152x1920 @ 3.2 Mbps (cap 3.5) via
+     * TargetConfigResolver. On any failure the original selection is left
+     * exactly as it was. The CapCraft export is an intermediate only — for
+     * best quality the handoff presets CapCraft export to 1440 short
+     * side / 50 Mbps; the final exact-spec encode happens here.
+     */
+    fun onCapCraftExported(exportedPath: String) {
+        if (batchActive) {
+            _editError.value = "Conversion is in progress. Wait for it to finish before editing."
+            return
+        }
+        if (_selectedUri.value == null) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val outputFile = File(
+                app.cacheDir,
+                "capcraft_intermediate_${System.currentTimeMillis()}.mp4"
+            )
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    // The export lives in the shared app cache; copy it
+                    // promptly into our own intermediate before it can be
+                    // evicted. The original CapCraft cache file is left
+                    // for CapCraft to manage.
+                    val input = File(exportedPath).inputStream()
+                    input.use { ins ->
+                        outputFile.outputStream().use { outs -> ins.copyTo(outs, 1 shl 16) }
+                    }
+                    check(outputFile.length() > 0L) { "exported file empty" }
+                }
+            }
+            if (copied.isFailure) {
+                outputFile.delete()
+                _editError.value =
+                    "The edited video couldn't be read back. Your original video is unchanged — you can convert it as usual."
+                return@launch
+            }
+            metadataExtractor.extract(Uri.fromFile(outputFile)).onSuccess { meta ->
+                if (!VideoSplitter.isDurationSupported(meta.durationMs)) {
+                    outputFile.delete()
+                    _editError.value =
+                        "The edited video is longer than 4 minutes and is not supported for Status. Your original video is unchanged."
+                    return@onSuccess
+                }
+                if (preEditUri == null) {
+                    preEditUri = _selectedUri.value
+                    preEditMetadata = _metadata.value
+                }
+                val oldIntermediate = intermediateFile
+                intermediateFile = outputFile
+                _selectedUri.value = Uri.fromFile(outputFile)
+                _metadata.value = meta
+                _selectedPartIndex.value = 1
+                _overallTrimRange.value = TrimRange(0L, meta.durationMs)
+                _isEdited.value = true
+                _editSettings.value = EditSettings()
+                _showEditStep.value = false
+                _editError.value = null
+                recalculateSplits(
+                    Uri.fromFile(outputFile),
+                    _overallTrimRange.value,
+                    _splitDurationMs.value
+                )
+                launch {
+                    _bgFrameBitmap.value = ThumbnailExtractor.extractFrame(
+                        context = getApplication(),
+                        videoUri = Uri.fromFile(outputFile),
+                        timeMs = 0L,
+                        targetWidth = 480,
+                        targetHeight = 640
+                    )
+                }
+                if (oldIntermediate != null && oldIntermediate != outputFile) {
+                    oldIntermediate.delete()
+                }
+                android.util.Log.i(
+                    "ClariStatus",
+                    "CapCraft edit applied: intermediate ${meta.displayWidth}x${meta.displayHeight}, ${meta.durationMs}ms"
+                )
+            }.onFailure { error ->
+                android.util.Log.w("ClariStatus", "CapCraft intermediate unreadable", error)
+                outputFile.delete()
+                _editError.value =
+                    "The edited video couldn't be read back. Your original video is unchanged — you can convert it as usual."
             }
         }
     }
