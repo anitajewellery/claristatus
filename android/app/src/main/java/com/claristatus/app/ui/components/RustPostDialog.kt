@@ -548,7 +548,7 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
-            diag = "attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} err=${kv(raw, "error") ?: ""}"
+            diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} err=${kv(raw, "error") ?: ""}"
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.

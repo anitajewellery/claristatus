@@ -566,7 +566,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
             format!(
                 "phase={} connected={} pair_code_remaining_s={} pair_code_refresh_requests={} \
                  connect_attempts={} connect_count={} disconnect_count={} reconnect_count={} \
-                 last_disconnect_reason={} error={} restart_attempts={}",
+                 last_disconnect_reason={} error={} restart_attempts={} phase_age_s={}",
                 g.effective_phase(),
                 g.phase == "connected",
                 g.pair_code_remaining_s(),
@@ -578,6 +578,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
                 g.last_disconnect_reason.clone().unwrap_or_default(),
                 g.last_error.clone().unwrap_or_default(),
                 RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst),
+                g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0),
             )
         }
     };
