@@ -83,6 +83,9 @@ fun RustPostDialog(
     // the first unposted part; posted parts are never re-sent (duplicate
     // statuses). Remember-only: rotation loses it, known limitation.
     var postedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var showContacts by remember { mutableStateOf(false) }
+    var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
@@ -284,6 +287,73 @@ fun RustPostDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                    // Send HD to a synced contact (same file, no re-encode).
+                    TextButton(
+                        onClick = {
+                            showContacts = !showContacts
+                            if (showContacts) scope.launch {
+                                val raw = withContext(Dispatchers.IO) {
+                                    nativeCall { WaSpike.nativeContacts() }
+                                }
+                                contacts = when (raw) {
+                                    is NativeResult.Ok -> raw.value.lines()
+                                        .mapNotNull { line ->
+                                            val t = line.split("\t", limit = 2)
+                                            if (t.size == 2) t[0] to t[1] else null
+                                        }.sortedBy { it.second.lowercase() }
+                                    else -> emptyList()
+                                }
+                            }
+                        },
+                        enabled = !posting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Send HD to contact", color = TextPrimary) }
+                    if (showContacts) {
+                        if (contacts.isEmpty()) {
+                            Text(
+                                "No synced contacts yet — send stays blocked.",
+                                color = WarningYellow, fontSize = 13.sp
+                            )
+                        }
+                        contacts.forEach { contact ->
+                            TextButton(
+                                onClick = { confirmContact = contact },
+                                enabled = !posting,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(contact.second, color = TextPrimary) }
+                        }
+                    }
+                    confirmContact?.let { contact ->
+                        Text(
+                            "Send HD to ${contact.second}?",
+                            color = TextPrimary, fontWeight = FontWeight.Bold
+                        )
+                        Button(
+                            onClick = {
+                                posting = true
+                                scope.launch {
+                                    val out = results.toMutableList()
+                                    for ((index, part) in parts.withIndex()) {
+                                        if (index in postedParts) continue
+                                        val evidence = sendPartToContact(context, part, contact.first)
+                                        out += "Part ${index + 1}/${parts.size} to ${contact.second}: $evidence"
+                                        results = out.toList()
+                                        if (evidence.startsWith("error")) break
+                                        postedParts = postedParts + index
+                                    }
+                                    posting = false
+                                    confirmContact = null
+                                }
+                            },
+                            enabled = !posting,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = ObsidianBackground
+                            )
+                        ) { Text("Confirm send", fontWeight = FontWeight.Bold) }
+                    }
                 }
 
                 results.forEach { MonoText(it) }
@@ -340,6 +410,33 @@ private suspend fun postPart(
                 "",
                 width,
                 height
+            )
+        }
+    }
+    return when (result) {
+        is NativeResult.Ok -> result.value
+        NativeResult.LibMissing -> "error: native lib missing"
+        is NativeResult.Failed -> "error: ${result.message}"
+    }
+}
+
+private suspend fun sendPartToContact(
+    context: Context, part: RustPostPart, handle: String
+): String {
+    val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
+    if (!writeThumbnail(context, part.file, thumbFile)) {
+        return "error: could not extract thumbnail"
+    }
+    val probed = probeVideo(part.file)
+        ?: return "error: could not probe converted file dimensions/duration"
+    val (width, height, durationMs) = probed
+    if (durationMs <= 0) return "error: converted file duration is zero"
+    val durationS = ((durationMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+    val result = withContext(Dispatchers.IO) {
+        nativeCall {
+            WaSpike.nativeSendVideoToContact(
+                handle, part.file.absolutePath, thumbFile.absolutePath,
+                durationS, "", width, height
             )
         }
     }
