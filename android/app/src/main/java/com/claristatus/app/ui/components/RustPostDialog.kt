@@ -156,6 +156,12 @@ fun RustPostDialog(
                         color = ErrorRed,
                         fontWeight = FontWeight.Bold
                     )
+                } else if (!connected && phone.length in 11..15 &&
+                    phase in listOf("starting", "disconnected", "not-started")
+                ) {
+                    // Saved session resuming: never ask number again.
+                    Text("Resuming saved session…", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("Phase: $phase", color = TextSecondary, fontSize = 13.sp)
                 } else if (!connected) {
                     // Pairing: once, then the session persists.
                     OutlinedTextField(
