@@ -434,8 +434,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                     g.contact_full_sync_updates += 1;
                                 }
                                 g.contacts_seen.insert(c.jid.to_string());
-                                let name = c.full_name.clone().filter(|n| !n.trim().is_empty())
-                                    .or_else(|| c.first_name.clone().filter(|n| !n.trim().is_empty()));
+                                let name = c.action.full_name.clone().filter(|n| !n.trim().is_empty())
+                                    .or_else(|| c.action.first_name.clone().filter(|n| !n.trim().is_empty()));
                                 match name {
                                     Some(name) => { g.contacts.insert(c.jid.to_string(), name); }
                                     None => { g.contacts.remove(&c.jid.to_string()); }
