@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
+                var editorCopying by remember { mutableStateOf(false) }
 
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
@@ -434,7 +435,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenEditStep = { viewModel.toggleEditStep(true) },
                                     onOpenCapCraftEditor = {
                                         val uri = selectedUri
-                                        if (uri != null) scope.launch {
+                                        if (uri != null && !editorCopying) scope.launch { editorCopying = true; try {
                                             val intent = Intent(
                                                 context,
                                                 io.github.artcraftandroid.capcraft.MainActivity::class.java
@@ -456,7 +457,7 @@ class MainActivity : ComponentActivity() {
                                                         Toast.LENGTH_LONG
                                                     ).show()
                                                 }
-                                        }
+                                        } finally { editorCopying = false }
                                     },
                                     editSummary = if (isEdited) editSettings.summary() else "",
                                     onCompress = {
