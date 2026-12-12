@@ -533,6 +533,7 @@ fun SessionHealthCard() {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
     var phase by remember { mutableStateOf("—") }
+    var diag by remember { mutableStateOf("") }
     var startError by remember { mutableStateOf<String?>(null) }
     var lastConnected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -547,6 +548,7 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
+            diag = "attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} err=${kv(raw, "error") ?: ""}"
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.
@@ -577,7 +579,7 @@ fun SessionHealthCard() {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
             Text(
-                "Phase: $phase" + if (lastConnected != null) " · Last connected $lastConnected" else "",
+                "Phase: $phase · $diag" + if (lastConnected != null) " · Last connected $lastConnected" else "",
                 color = TextSecondary, fontSize = 13.sp
             )
         }
