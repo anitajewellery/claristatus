@@ -547,7 +547,7 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
-            if (phase in listOf("starting", "disconnected")) {
+            if (phase == "disconnected") {
                 // Stuck-resuming recovery: re-issue resume start; native
                 // reuses a live session and restarts a terminal one.
                 withContext(Dispatchers.IO) {

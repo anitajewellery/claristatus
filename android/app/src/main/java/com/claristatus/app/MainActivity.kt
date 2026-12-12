@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.claristatus.app.data.model.CompressionPreset
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val context = LocalContext.current
+                val scope = rememberCoroutineScope()
 
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
@@ -432,7 +434,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenEditStep = { viewModel.toggleEditStep(true) },
                                     onOpenCapCraftEditor = {
                                         val uri = selectedUri
-                                        if (uri != null) {
+                                        if (uri != null) scope.launch {
                                             val intent = Intent(
                                                 context,
                                                 io.github.artcraftandroid.capcraft.MainActivity::class.java
@@ -918,13 +920,18 @@ fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
 
 /** Copy picked video to app cache so CapCraft timeline can seek/thumbnail
  *  a real file (picker Uris can preview but give blank timeline strips). */
-fun copyForEditor(context: android.content.Context, uri: android.net.Uri): android.net.Uri {
-    return runCatching {
+suspend fun copyForEditor(context: android.content.Context, uri: android.net.Uri): android.net.Uri =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
         val dir = java.io.File(context.cacheDir, "editor").apply { mkdirs() }
-        val out = java.io.File(dir, "input-${System.currentTimeMillis()}.mp4")
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(2)?.forEach { it.delete() }
+        val ext = android.webkit.MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(context.contentResolver.getType(uri)) ?: "mp4"
+        val out = java.io.File(dir, "input-${System.currentTimeMillis()}.$ext")
         context.contentResolver.openInputStream(uri)?.use { input ->
             out.outputStream().use { input.copyTo(it) }
         } ?: return uri
+        if (out.length() == 0L) { out.delete(); return@withContext uri }
         androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", out)
     }.getOrDefault(uri)
-}
+    }

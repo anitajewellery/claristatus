@@ -38,6 +38,7 @@ struct Shared {
     // not-started | starting | pair-code-pending | pair-code-expired |
     // pair-code-error | connected | disconnected | logged-out | error
     phase: String,
+    started_at: Option<Instant>,
     pair_code: Option<String>,
     pair_code_issued_at: Option<Instant>,
     pair_code_timeout: Option<Duration>,
@@ -275,8 +276,13 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
     {
         let mut guard = state().lock().unwrap();
         if let Some(existing) = guard.as_ref() {
-            let phase = existing.shared.lock().unwrap().effective_phase().to_string();
-            if is_terminal_phase(&phase) && !phone.trim().is_empty() {
+            let (phase, stuck) = {
+                let g = existing.shared.lock().unwrap();
+                let stuck = matches!(g.effective_phase(), "starting" | "disconnected")
+                    && g.started_at.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(false);
+                (g.effective_phase().to_string(), stuck)
+            };
+            if (is_terminal_phase(&phase) && !phone.trim().is_empty()) || stuck {
                 // Re-pair path: take the dead session owner out and drop it
                 // OUTSIDE the state lock (dropping the runtime/handle stops
                 // the old bot; that must finish before the fresh start below
@@ -293,6 +299,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
     }
     let shared = Arc::new(Mutex::new(Shared {
         phase: "starting".to_string(),
+        started_at: Some(Instant::now()),
         ..Default::default()
     }));
     let runtime = match tokio::runtime::Builder::new_multi_thread()
