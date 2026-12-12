@@ -1,0 +1,3 @@
+[submodule "capcraft"]
+	path = capcraft
+	url = https://github.com/bearcraft-studios/capcraft-android.git

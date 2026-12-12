@@ -1,0 +1,206 @@
+From: ClariStatus CapCraft integration (feat/capcraft)
+Subject: [PATCH] CapCraft as library module + ClariStatus export handoff
+
+Applied to the capcraft submodule checkout (pinned 31b4109) by
+scripts/apply-capcraft-patches.sh before every build; the submodule itself
+stays pristine upstream. Changes:
+1. app/build.gradle.kts: com.android.library instead of application;
+   crate/workspace paths derived from projectDir (the module is included
+   from ClariStatus's android/ root); app version/signing/build-types
+   removed (the consuming app owns them); proguard rules become consumer
+   rules so JNA/UniFFI keeps survive R8 in the consuming app.
+2. AndroidManifest.xml: no application attributes/launcher/share filters;
+   MainActivity exported=false, launchMode=standard (singleTask breaks
+   startActivityForResult result delivery), CapCraft theme on the activity.
+   Permissions, FileProvider (${applicationId}.files) and ExportService
+   merge into the consuming app as upstream.
+3. ExportScreen.kt: with the com.claristatus.app.extra.CAPCRAFT_HANDOFF
+   extra, a finished video export returns RESULT_OK with the exported
+   cache-file Uri instead of publishing to Movies/CapCraft.
+
+--- a/src/crates/capcraft-android/android/app/build.gradle.kts
++++ b/src/crates/capcraft-android/android/app/build.gradle.kts
+@@ -2,7 +2,7 @@
+ import org.gradle.process.ExecOperations
+ 
+ plugins {
+-    alias(libs.plugins.android.application)
++    alias(libs.plugins.android.library) // ClariStatus: library module, not an application
+     alias(libs.plugins.kotlin.compose)
+ }
+ 
+@@ -10,45 +10,16 @@
+ // crate (src/crates/capcraft-android), which sits in Concat's cargo workspace (src/) two folders up.
+ // Build it in the environment Concat's src/scripts/mobile-env.sh describes (FFmpeg and sherpa-onnx
+ // for the phone, from src/scripts/ffmpeg-mobile.sh and sherpa-mobile.sh).
+-val crateDir: File = rootDir.parentFile
++// ClariStatus: this module is included from ClariStatus's android/ root, so
++// rootDir is not CapCraft's android/ folder. Derive paths from projectDir
++// (.../capcraft/src/crates/capcraft-android/android/app).
++val crateDir: File = projectDir.parentFile.parentFile
+ val cargoWorkspaceDir: File = crateDir.parentFile.parentFile
+ val rustAbis: List<String> =
+     providers.gradleProperty("capcraft.abis").getOrElse("arm64-v8a").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+ val minApi = 29
+ 
+-// The app's version: gradle.properties' capcraft.version. The version code follows from it
+-// (0.0.1-beta → 101, 0.0.1-beta.2 → 102, 0.0.1 → 199, 0.1.0-beta → 10001), times ten plus the ABI
+-// of a one-ABI build (armeabi-v7a 1, arm64-v8a 2, x86_64 3; 0 for several).
+-val appVersion: String = providers.gradleProperty("capcraft.version").get()
+-val appVersionCode: Int = run {
+-    val m = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z-]+?(\.(\d+))?)?""").matchEntire(appVersion)) {
+-        "capcraft.version $appVersion is not a version like 1.2.3, 1.2.3-beta or 1.2.3-beta.4"
+-    }
+-    val (major, minor, patch) = m.groupValues.subList(1, 4).map { it.toInt() }
+-    val pre = if (m.groupValues[4].isEmpty()) null else m.groupValues[6].toIntOrNull() ?: 1
+-    require(minor < 100 && patch < 100 && (pre ?: 1) in 1..98) {
+-        "capcraft.version $appVersion: minor and patch must be under 100, and a pre-release's number 1 to 98"
+-    }
+-    val base = ((major * 100 + minor) * 100 + patch) * 100 + (pre ?: 99)
+-    providers.gradleProperty("capcraft.versionCode").orNull?.let { listed ->
+-        require(listed.trim().toIntOrNull() == base) {
+-            "gradle.properties: capcraft.versionCode=$listed, but version $appVersion's is $base (set both before tagging)"
+-        }
+-    }
+-    val abi = when (rustAbis.singleOrNull()) {
+-        "armeabi-v7a" -> 1
+-        "arm64-v8a" -> 2
+-        "x86_64" -> 3
+-        else -> 0
+-    }
+-    base * 10 + abi
+-}
+-
+-// The release key, when the build is given one (the release workflow passes it from the
+-// repository's secrets). Without one a release build is signed with the debug key; with
+-// -Pcapcraft.unsigned=true (F-Droid's build) it is not signed at all.
+-val releaseKeystore: String? = providers.environmentVariable("CAPCRAFT_KEYSTORE").orNull
+-val unsignedRelease: Boolean = providers.gradleProperty("capcraft.unsigned").orNull == "true"
++// ClariStatus: version/signing belong to the consuming app; removed.
+ 
+ /** rustup's `cargo`, else `cargo` from PATH; `CARGO` overrides. */
+ val cargoExecutable: String = run {
+@@ -253,43 +224,12 @@
+     ndkVersion = "29.0.14206865"
+ 
+     defaultConfig {
+-        applicationId = "io.github.artcraftandroid.capcraft"
+         minSdk = minApi
+-        targetSdk = 36
+-        versionCode = appVersionCode
+-        versionName = appVersion
++        consumerProguardFiles("proguard-rules.pro")
+         ndk { abiFilters.addAll(rustAbis) }
+     }
+ 
+-    signingConfigs {
+-        if (releaseKeystore != null) {
+-            create("release") {
+-                storeFile = file(releaseKeystore)
+-                storePassword = providers.environmentVariable("CAPCRAFT_KEYSTORE_PASSWORD").orNull
+-                keyAlias = providers.environmentVariable("CAPCRAFT_KEY_ALIAS").orNull
+-                keyPassword = providers.environmentVariable("CAPCRAFT_KEY_PASSWORD").orNull
+-            }
+-        }
+-    }
+-
+-    buildTypes {
+-        debug {
+-            applicationIdSuffix = ".debug"
+-        }
+-        release {
+-            isMinifyEnabled = true
+-            isShrinkResources = true
+-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+-            signingConfig = if (unsignedRelease) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+-            // reproducible builds: no record of the checkout in the APK
+-            vcsInfo { include = false }
+-        }
+-    }
+-    // reproducible builds: no dependency metadata signing block (F-Droid's check rejects it)
+-    dependenciesInfo {
+-        includeInApk = false
+-        includeInBundle = false
+-    }
++    // ClariStatus: signing/build-types/dependenciesInfo belong to the consuming app.
+     packaging {
+         // the native libraries stay uncompressed and page-aligned, so they load in place
+         jniLibs { useLegacyPackaging = false }
+--- a/src/crates/capcraft-android/android/app/src/main/AndroidManifest.xml
++++ b/src/crates/capcraft-android/android/app/src/main/AndroidManifest.xml
+@@ -18,35 +18,22 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+ 
+-    <application
+-        android:name=".CapCraftApplication"
+-        android:allowBackup="false"
+-        android:enableOnBackInvokedCallback="true"
+-        android:icon="@mipmap/ic_launcher"
+-        android:label="@string/app_name"
+-        android:roundIcon="@mipmap/ic_launcher"
+-        android:supportsRtl="true"
+-        android:theme="@style/Theme.CapCraft">
++    <!-- ClariStatus: library manifest. Application attributes (name/icon/
++         label/theme) come from the consuming app; ClariStatusApp extends
++         CapCraftApplication so the engine still initialises as upstream. -->
++    <application android:enableOnBackInvokedCallback="true">
+ 
+         <activity
+             android:name=".MainActivity"
+             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+-            android:exported="true"
+-            android:launchMode="singleTask"
++            android:exported="false"
++            android:launchMode="standard"
+             android:screenOrientation="portrait"
++            android:theme="@style/Theme.CapCraft"
+             android:windowSoftInputMode="adjustResize">
+-            <intent-filter>
+-                <action android:name="android.intent.action.MAIN" />
+-                <category android:name="android.intent.category.LAUNCHER" />
+-            </intent-filter>
+-            <!-- videos and photos shared to CapCraft start a new project -->
+-            <intent-filter android:label="@string/share_label">
+-                <action android:name="android.intent.action.SEND" />
+-                <action android:name="android.intent.action.SEND_MULTIPLE" />
+-                <category android:name="android.intent.category.DEFAULT" />
+-                <data android:mimeType="video/*" />
+-                <data android:mimeType="image/*" />
+-            </intent-filter>
++            <!-- ClariStatus: launched explicitly (ACTION_SEND + EXTRA_STREAM
++                 + handoff extra) from the convert flow; no launcher/share
++                 entry points of its own. -->
+         </activity>
+ 
+         <!-- finished videos handed to other apps (share) -->
+--- a/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/export/ExportScreen.kt
++++ b/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/export/ExportScreen.kt
+@@ -153,6 +153,27 @@
+ 
+             override fun onDone(path: String) {
+                 scope.launch {
++                    // ClariStatus handoff: when launched from ClariStatus's
++                    // convert flow (ACTION_SEND + this extra), return the
++                    // exported cache file to the caller instead of
++                    // publishing to Movies/CapCraft. ClariStatus copies it
++                    // as its edit intermediate and runs its own exact-spec
++                    // conversion (1152x1920 @ 3.2 Mbps, cap 3.5) on it.
++                    val activity = context as? android.app.Activity
++                    if (!gif && activity != null &&
++                        activity.intent?.getBooleanExtra(
++                            "com.claristatus.app.extra.CAPCRAFT_HANDOFF", false
++                        ) == true
++                    ) {
++                        ExportService.finish(appContext, null)
++                        activity.setResult(
++                            android.app.Activity.RESULT_OK,
++                            Intent().setData(Uri.fromFile(File(path)))
++                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
++                        )
++                        activity.finish()
++                        return@launch
++                    }
+                     val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
+                     ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
+                     stage = Stage.Done(uri)
