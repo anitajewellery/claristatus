@@ -884,11 +884,19 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeContacts(
     if shared.effective_phase() != "connected" {
         return jstr(&mut env, "error: not connected");
     }
-    shared.contact_handles.clear();
+    // Stable per session: reuse existing handle per jid, purge removed.
+    shared.contact_handles.retain(|_, jid| shared.contacts.contains_key(jid));
     let mut rows: Vec<String> = Vec::new();
     for (jid, name) in shared.contacts.clone() {
-        let handle = random_handle();
-        shared.contact_handles.insert(handle.clone(), jid);
+        let handle = match shared.contact_handles.iter().find(|(_, j)| *j == &jid) {
+            Some((h, _)) => h.clone(),
+            None => {
+                let mut h = random_handle();
+                while shared.contact_handles.contains_key(&h) { h = random_handle(); }
+                shared.contact_handles.insert(h.clone(), jid.clone());
+                h
+            }
+        };
         rows.push(format!("{}\t{}", handle, name.replace(['\t', '\n'], " ")));
     }
     rows.sort();
