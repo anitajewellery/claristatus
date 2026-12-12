@@ -192,10 +192,10 @@ class MainActivity : ComponentActivity() {
                     }
                     when (val s = transcodeState) {
                         is TranscodeState.Success ->
-                            com.claristatus.app.domain.RecentProjects.add(context, s.outputFile, qualityOption)
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.claristatus.app.domain.RecentProjects.add(context, s.outputFile, qualityOption) }
                         is TranscodeState.BatchSuccess ->
                             s.completedParts.mapNotNull { it.outputFile }.forEach {
-                                com.claristatus.app.domain.RecentProjects.add(context, it, qualityOption)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.claristatus.app.domain.RecentProjects.add(context, it, qualityOption) }
                             }
                         else -> {}
                     }
