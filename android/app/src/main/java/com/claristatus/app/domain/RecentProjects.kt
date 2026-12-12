@@ -1,0 +1,37 @@
+package com.claristatus.app.domain
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class RecentProject(val id: Long, val label: String, val convertedPath: String, val quality: String, val createdAt: Long)
+
+/** Local-only recent projects. Converted file is app-owned (filesDir);
+ *  source Uri is never stored. Cap 20, delete removes metadata + copy. */
+object RecentProjects {
+    private fun file(ctx: Context) = File(ctx.filesDir, "recent-projects.json")
+    fun list(ctx: Context): List<RecentProject> = runCatching {
+        val arr = JSONArray(file(ctx).takeIf { it.exists() }?.readText() ?: "[]")
+        (0 until arr.length()).map { val o = arr.getJSONObject(it)
+            RecentProject(o.getLong("id"), o.getString("label"), o.getString("path"), o.getString("quality"), o.getLong("createdAt")) }
+    }.getOrDefault(emptyList())
+    fun add(ctx: Context, converted: File, quality: String) {
+        val dir = File(ctx.filesDir, "recent").apply { mkdirs() }
+        val copy = File(dir, "${System.currentTimeMillis()}-${converted.name}")
+        runCatching { converted.copyTo(copy, overwrite = true) }.getOrElse { return }
+        val items = (listOf(RecentProject(copy.lastModified(), converted.name, copy.absolutePath, quality, System.currentTimeMillis())) + list(ctx))
+            .distinctBy { it.convertedPath }.take(20)
+        save(ctx, items)
+    }
+    fun delete(ctx: Context, id: Long) {
+        val items = list(ctx); items.firstOrNull { it.id == id }?.let { File(it.convertedPath).delete() }
+        save(ctx, items.filter { it.id != id })
+    }
+    private fun save(ctx: Context, items: List<RecentProject>) {
+        val arr = JSONArray(); items.forEach { arr.put(JSONObject()
+            .put("id", it.id).put("label", it.label).put("path", it.convertedPath)
+            .put("quality", it.quality).put("createdAt", it.createdAt)) }
+        file(ctx).writeText(arr.toString())
+    }
+}
