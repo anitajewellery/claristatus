@@ -547,7 +547,7 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
-            if (phase == "connected") {
+            if (phase == "connected") { startError = null
                 lastConnected = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
             }
             delay(2_000)
