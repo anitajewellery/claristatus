@@ -21,7 +21,7 @@ env:
   CARGO_INCREMENTAL: 0
   GGML_NATIVE: "OFF"
   NDK_VERSION: 29.0.14206865
-  CAPCRAFT_PIN: 31b4109dbee216612c5416eb400532e4d01a8a16
+  CAPCRAFT_PIN: 849d815051e88e3ba7ef221d0e3900e809eefda9
 
 jobs:
   build-capcraft-apk:
@@ -42,9 +42,6 @@ jobs:
           grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" LICENSE
           test -f NOTICE && test -f THIRD_PARTY_NOTICES.md
           grep -q "AGPL-3.0-or-later" README.md
-
-      - name: Apply CapCraft library/handoff patch
-        run: bash scripts/apply-capcraft-patches.sh
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4

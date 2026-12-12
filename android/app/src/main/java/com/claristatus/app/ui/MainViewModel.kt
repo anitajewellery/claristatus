@@ -50,13 +50,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         /**
-         * Handoff contract with the CapCraft editor module (see
-         * patches/capcraft/): MainActivity sends the selected video with
-         * ACTION_SEND + EXTRA_STREAM + this extra = true; CapCraft's export
-         * then returns RESULT_OK with the exported file Uri as result data
-         * instead of publishing to Movies/CapCraft.
+         * Handoff contract with the CapCraft editor library (fork
+         * banishwor/capcraft-android, ClariStatusHandoff): MainActivity sends
+         * the selected video with ACTION_SEND + EXTRA_STREAM +
+         * [EXTRA_CAPCRAFT_HANDOFF] = true; CapCraft presets export to
+         * 1440 short side / 50 Mbps and, instead of publishing to
+         * Movies/CapCraft, returns RESULT_OK with the exported cache file's
+         * path (String) in [EXTRA_CAPCRAFT_EXPORT_PATH].
          */
-        const val EXTRA_CAPCRAFT_HANDOFF = "com.claristatus.app.extra.CAPCRAFT_HANDOFF"
+        const val EXTRA_CAPCRAFT_HANDOFF = "claristatus_handoff"
+        const val EXTRA_CAPCRAFT_EXPORT_PATH = "claristatus_export_path"
     }
 
     private val metadataExtractor = VideoMetadataExtractor(application)
@@ -502,10 +505,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * touched: conversion still produces 1152x1920 @ 3.2 Mbps (cap 3.5) via
      * TargetConfigResolver. On any failure the original selection is left
      * exactly as it was. The CapCraft export is an intermediate only — for
-     * best quality export from CapCraft at a high resolution/bitrate
-     * (e.g. 1440 short side, ~50 Mbps); the final encode happens here.
+     * best quality the handoff presets CapCraft export to 1440 short
+     * side / 50 Mbps; the final exact-spec encode happens here.
      */
-    fun onCapCraftExported(exportedUri: Uri) {
+    fun onCapCraftExported(exportedPath: String) {
         if (batchActive) {
             _editError.value = "Conversion is in progress. Wait for it to finish before editing."
             return
@@ -519,8 +522,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             val copied = withContext(Dispatchers.IO) {
                 runCatching {
-                    val input = app.contentResolver.openInputStream(exportedUri)
-                        ?: error("exported file unreadable")
+                    // The export lives in the shared app cache; copy it
+                    // promptly into our own intermediate before it can be
+                    // evicted. The original CapCraft cache file is left
+                    // for CapCraft to manage.
+                    val input = File(exportedPath).inputStream()
                     input.use { ins ->
                         outputFile.outputStream().use { outs -> ins.copyTo(outs, 1 shl 16) }
                     }

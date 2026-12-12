@@ -14,40 +14,42 @@ for this branch.
   effectively irrevocable for any release that ships CapCraft code, and AGPL
   section 13 (network use) reaches any hosted companion serving a modified
   version — see `NOTICE`.
-- **Submodule**: `capcraft/` -> bearcraft-studios/capcraft-android @
-  `31b4109dbee216612c5416eb400532e4d01a8a16` (upstream main, 2026-11-04).
+- **Submodule**: `capcraft/` -> banishwor/capcraft-android @
+  `849d815051e88e3ba7ef221d0e3900e809eefda9` (branch
+  `claristatus-library-handoff`, PR #1 on the fork; based on upstream
+  bearcraft-studios/capcraft-android main `31b4109`, 2026-11-04).
 - **Library module**: `android/settings.gradle.kts` includes `:capcraft` with
   projectDir `../capcraft/src/crates/capcraft-android/android/app`;
   `android/app` depends on `project(":capcraft")`.
-  Upstream ships that module as an **application**, which cannot be a project
-  dependency, and its build script derives crate paths from `rootDir`, which
-  is wrong when included from ClariStatus's root. So
-  `patches/capcraft/0001-library-and-handoff.patch` (applied by
-  `scripts/apply-capcraft-patches.sh`, and by CI) converts it: library
-  plugin, projectDir-based paths, app version/signing removed, consumer
-  proguard rules, library manifest (no launcher/share filters,
-  `exported=false`, `launchMode=standard` so activity-result delivery works),
-  and the export handoff below. The submodule itself stays pristine.
+  The fork carries the library conversion directly (library plugin,
+  projectDir-based crate paths, app version/signing removed, consumer
+  proguard rules, library manifest with no launcher/share filters,
+  `exported=false`, `launchMode=singleTop` so activity-result delivery
+  works) plus the export handoff below — no patches are applied at build
+  time.
 - **Editor entry**: a "CapCraft Editor" pill next to Trim/Edit in the convert
   flow (`PureStatusEditorCard`). It launches CapCraft's `MainActivity`
   explicitly with `ACTION_SEND`, `EXTRA_STREAM` = selected video Uri,
   `FLAG_GRANT_READ_URI_PERMISSION`, and extra
-  `com.claristatus.app.extra.CAPCRAFT_HANDOFF=true`.
-- **Result handling**: with the handoff extra, CapCraft's export returns
-  `RESULT_OK` with the exported cache-file Uri instead of publishing to
-  Movies/CapCraft (patch). `MainViewModel.onCapCraftExported()` copies it to
+  `claristatus_handoff=true`.
+- **Result handling**: with the handoff extra, CapCraft presets export to
+  1440 short side / 50 Mbps (user can still change it in the sheet),
+  suppresses GIF/photo export, and returns `RESULT_OK` with the exported
+  cache file's path as the `claristatus_export_path` String extra instead
+  of publishing to Movies/CapCraft. `MainViewModel.onCapCraftExported()`
+  copies that file to
   a cache intermediate and swaps the pipeline source exactly like the Media3
   edit step (`applyEdit`), preserving the original for remove/re-edit.
   **Encode is untouched**: conversion still goes through
   `TargetConfigResolver` — 1152x1920 @ 3.2 Mbps, cap 3.5 Mbps. Cancelling or
   failing in the editor leaves the selection unchanged; quick convert + post
   never depends on the editor. Note the CapCraft export is a lossy
-  intermediate: export at high resolution/bitrate in CapCraft (e.g. 1440
-  short side, ~50 Mbps) so the final exact-spec encode is not degraded;
-  pinning those defaults in the patch is a follow-up.
-- **Application class**: `ClariStatusApp` now extends `CapCraftApplication`
-  (its `MainActivity` casts the application). Engine init is lazy, so the
-  quick path pays nothing until the editor is first opened.
+  intermediate; the 1440 / 50 Mbps handoff preset keeps the final
+  exact-spec encode from being degraded. 1440 is the output short side
+  and the engine upscales when the source canvas is smaller.
+- **Application class**: plain `Application`. The fork deleted
+  `CapCraftApplication`; engine init is the `CapCraftEngine` singleton,
+  started lazily on first editor open, so the quick path pays nothing.
 - **versionCode 3 -> 4** (versionName unchanged).
 
 ## Toolchain upgrade + breakage assessment
@@ -77,10 +79,11 @@ Known/expected breakage, in rough order:
    1.5.0 — unverified against compileSdk 37/AGP 9, first CI run may demand a
    bump. Compose/material-icons-extended comes from the new BOM; icon or API
    removals would surface as compile errors in CI.
-5. **Resource merging**: CapCraft's `app_name`, `ic_launcher`, `file_paths`
-   collide with ClariStatus's; the app module wins, which is what we want
-   (ClariStatus `file_paths` already covers cache `.` for the export/share
-   provider). CapCraft's `Theme.CapCraft` is applied on its activity.
+5. **Resource merging**: the fork deletes CapCraft's `app_name` and launcher
+   icons; `file_paths` still collides and the app module wins, which is
+   what we want (ClariStatus `file_paths` already covers cache `.`).
+   CapCraft's `Theme.CapCraft` is applied on its activity, and its
+   FileProvider authority `${applicationId}.files` follows the host.
 6. **Build cost**: every variant (debug included) runs cargo-ndk release
    Rust + UniFFI bindgen + icon generation; FFmpeg builds from source
    (CI-cached), sherpa-onnx is fetched. CI timeout is 120 min, matching
@@ -116,5 +119,5 @@ APK size/sha256. Artifact retained 7 days.
 - [ ] Edit -> Export returns to ClariStatus with the edited video selected;
       convert produces 1152x1920 @ ~3.2 Mbps (cap 3.5) and posts.
 - [ ] Cancel/back out of the editor: original selection untouched.
-- [ ] Editor export quality settings pinned/guided (1440 / ~50 Mbps).
+- [x] Editor export quality preset in handoff (1440 short side / 50 Mbps).
 - [ ] Licence decision confirmed by Bani before any distribution.

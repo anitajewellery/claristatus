@@ -108,18 +108,22 @@ class MainActivity : ComponentActivity() {
 
 
                 // CapCraft editor: SEND the selected video to CapCraft's
-                // MainActivity (same APK, library module) with the handoff
-                // extra. Its export returns RESULT_OK with the exported
-                // file Uri as intent data (see patches/capcraft/); that
-                // file then feeds the existing conversion pipeline via
-                // viewModel.onCapCraftExported(). Cancelling leaves the
-                // selection untouched, so quick convert + post still works.
+                // MainActivity (same APK, library module, exported=false)
+                // with the claristatus_handoff extra. Its export returns
+                // RESULT_OK with the exported cache file's path in the
+                // claristatus_export_path extra; that file is copied into
+                // a cache intermediate and feeds the existing conversion
+                // pipeline via viewModel.onCapCraftExported(). Cancelling
+                // leaves the selection untouched, so quick convert + post
+                // still works.
                 val capCraftLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartActivityForResult()
                 ) { result ->
-                    val exported = result.data?.data
-                    if (result.resultCode == Activity.RESULT_OK && exported != null) {
-                        viewModel.onCapCraftExported(exported)
+                    val exportedPath = result.data?.getStringExtra(
+                        com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_EXPORT_PATH
+                    )
+                    if (result.resultCode == Activity.RESULT_OK && !exportedPath.isNullOrBlank()) {
+                        viewModel.onCapCraftExported(exportedPath)
                     }
                 }
 
