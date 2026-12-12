@@ -38,7 +38,8 @@ struct Shared {
     // not-started | starting | pair-code-pending | pair-code-expired |
     // pair-code-error | connected | disconnected | logged-out | error
     phase: String,
-    started_at: Option<Instant>,
+    phase_since: Option<Instant>,
+    last_phase: String,
     pair_code: Option<String>,
     pair_code_issued_at: Option<Instant>,
     pair_code_timeout: Option<Duration>,
@@ -121,6 +122,12 @@ fn is_terminal_phase(phase: &str) -> bool {
     )
 }
 
+static RESTART_ATTEMPTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn stuck_restart(phase: &str, phase_age_s: u64, attempts: u64) -> bool {
+    if attempts >= 3 { return false; }
+    let backoff = [30u64, 60, 120][attempts.min(2) as usize];
+    matches!(phase, "starting" | "disconnected") && phase_age_s >= backoff
+}
 fn jstr(env: &mut JNIEnv, s: &str) -> jstring {
     env.new_string(s).map(|v| v.into_raw()).unwrap_or(std::ptr::null_mut())
 }
@@ -277,10 +284,22 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
         let mut guard = state().lock().unwrap();
         if let Some(existing) = guard.as_ref() {
             let (phase, stuck) = {
-                let g = existing.shared.lock().unwrap();
-                let stuck = matches!(g.effective_phase(), "starting" | "disconnected")
-                    && g.started_at.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(false);
-                (g.effective_phase().to_string(), stuck)
+                let mut g = existing.shared.lock().unwrap();
+                let cur = g.effective_phase().to_string();
+                if cur != g.last_phase {
+                    if cur == "connected" {
+                        RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    g.last_phase = cur.clone();
+                    g.phase_since = Some(Instant::now());
+                }
+                let age = g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                let attempts = RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst);
+                let stuck = phone.trim().is_empty() && stuck_restart(&cur, age, attempts);
+                if stuck {
+                    RESTART_ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                (cur, stuck)
             };
             if (is_terminal_phase(&phase) && !phone.trim().is_empty()) || stuck {
                 // Re-pair path: take the dead session owner out and drop it
@@ -299,7 +318,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
     }
     let shared = Arc::new(Mutex::new(Shared {
         phase: "starting".to_string(),
-        started_at: Some(Instant::now()),
+        phase_since: Some(Instant::now()),
+        last_phase: "starting".to_string(),
         ..Default::default()
     }));
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -534,11 +554,19 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
     let s = match guard.as_ref() {
         None => "phase=not-started connected=false".to_string(),
         Some(st) => {
-            let g = st.shared.lock().unwrap();
+            let mut g = st.shared.lock().unwrap();
+            let cur = g.effective_phase().to_string();
+            if cur != g.last_phase {
+                if cur == "connected" {
+                    RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
+                }
+                g.last_phase = cur;
+                g.phase_since = Some(Instant::now());
+            }
             format!(
                 "phase={} connected={} pair_code_remaining_s={} pair_code_refresh_requests={} \
                  connect_attempts={} connect_count={} disconnect_count={} reconnect_count={} \
-                 last_disconnect_reason={} error={}",
+                 last_disconnect_reason={} error={} restart_attempts={}",
                 g.effective_phase(),
                 g.phase == "connected",
                 g.pair_code_remaining_s(),
@@ -549,6 +577,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
                 g.reconnect_count,
                 g.last_disconnect_reason.clone().unwrap_or_default(),
                 g.last_error.clone().unwrap_or_default(),
+                RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst),
             )
         }
     };
@@ -840,6 +869,18 @@ mod tests {
         assert_eq!(g.effective_phase(), "connected");
     }
 
+    #[test]
+    #[test]
+    fn stuck_predicate() {
+        assert!(!stuck_restart("starting", 29, 0));
+        assert!(stuck_restart("starting", 30, 0));
+        assert!(stuck_restart("disconnected", 31, 0));
+        assert!(!stuck_restart("connected", 9999, 0));
+        assert!(!stuck_restart("pair-code-pending", 9999, 0));
+        assert!(!stuck_restart("starting", 59, 1));
+        assert!(stuck_restart("starting", 60, 1));
+        assert!(!stuck_restart("starting", 9999, 3));
+    }
     #[test]
     fn terminal_phases_restart_recoverable_phases_reuse() {
         for phase in [

@@ -924,13 +924,15 @@ suspend fun copyForEditor(context: android.content.Context, uri: android.net.Uri
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     runCatching {
         val dir = java.io.File(context.cacheDir, "editor").apply { mkdirs() }
-        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(2)?.forEach { it.delete() }
+        dir.listFiles()?.forEach { it.delete() }
         val ext = android.webkit.MimeTypeMap.getSingleton()
             .getExtensionFromMimeType(context.contentResolver.getType(uri)) ?: "mp4"
         val out = java.io.File(dir, "input-${System.currentTimeMillis()}.$ext")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            out.outputStream().use { input.copyTo(it) }
-        } ?: return uri
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            } ?: return@withContext uri
+        } catch (e: Exception) { out.delete(); throw e }
         if (out.length() == 0L) { out.delete(); return@withContext uri }
         androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", out)
     }.getOrDefault(uri)

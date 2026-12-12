@@ -547,9 +547,9 @@ fun SessionHealthCard() {
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             phase = kv(raw, "phase") ?: "—"
-            if (phase == "disconnected") {
-                // Stuck-resuming recovery: re-issue resume start; native
-                // reuses a live session and restarts a terminal one.
+            if (phase in listOf("starting", "disconnected")) {
+                // Bounded trigger: native decides stuck by phase-age,
+                // attempt cap and backoff; reuse is a no-op before that.
                 withContext(Dispatchers.IO) {
                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
                 }
@@ -577,7 +577,7 @@ fun SessionHealthCard() {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
             Text(
-                if (lastConnected != null) "Last connected $lastConnected" else "Phase: $phase",
+                "Phase: $phase" + if (lastConnected != null) " · Last connected $lastConnected" else "",
                 color = TextSecondary, fontSize = 13.sp
             )
         }
