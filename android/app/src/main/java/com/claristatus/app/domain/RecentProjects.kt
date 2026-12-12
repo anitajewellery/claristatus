@@ -18,10 +18,13 @@ object RecentProjects {
     }.getOrDefault(emptyList())
     fun add(ctx: Context, converted: File, quality: String) {
         val dir = File(ctx.filesDir, "recent").apply { mkdirs() }
-        val copy = File(dir, "${System.currentTimeMillis()}-${converted.name}")
-        runCatching { converted.copyTo(copy, overwrite = true) }.getOrElse { return }
-        val items = (listOf(RecentProject(copy.lastModified(), converted.name, copy.absolutePath, quality, System.currentTimeMillis())) + list(ctx))
-            .distinctBy { it.convertedPath }.take(20)
+        val key = (converted.absolutePath + converted.length()).hashCode().toUInt()
+        val copy = File(dir, "$key-${converted.name}")
+        if (list(ctx).any { it.convertedPath == copy.absolutePath }) return
+        runCatching { converted.copyTo(copy, overwrite = true) }.getOrElse { copy.delete(); return }
+        val all = listOf(RecentProject(key.toLong(), converted.name, copy.absolutePath, quality, System.currentTimeMillis())) + list(ctx)
+        val items = all.distinctBy { it.convertedPath }.take(20)
+        all.drop(20).forEach { File(it.convertedPath).delete() }
         save(ctx, items)
     }
     fun delete(ctx: Context, id: Long) {
@@ -32,6 +35,6 @@ object RecentProjects {
         val arr = JSONArray(); items.forEach { arr.put(JSONObject()
             .put("id", it.id).put("label", it.label).put("path", it.convertedPath)
             .put("quality", it.quality).put("createdAt", it.createdAt)) }
-        file(ctx).writeText(arr.toString())
+        runCatching { file(ctx).writeText(arr.toString()) }
     }
 }
