@@ -592,7 +592,7 @@ fun SessionHealthCard() {
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
-            if (phase in listOf("starting", "disconnected") && attempts >= 1) {
+            if ((phase in listOf("starting", "disconnected") && attempts >= 1) || phase in listOf("logged-out","pair-error","pair-code-error","pair-code-expired","connect-failure","error","not-started")) {
                 TextButton(onClick = { showPairing = true }) { Text("Link WhatsApp") }
             }
             val scope = rememberCoroutineScope()
