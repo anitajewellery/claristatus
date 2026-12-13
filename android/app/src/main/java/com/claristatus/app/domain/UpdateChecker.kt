@@ -2,7 +2,7 @@ package com.claristatus.app.domain
 
 /** In-app update: check GitHub releases, prompt, never silent-install. */
 object UpdateChecker {
-    fun isValidTag(tag: String): Boolean = Regex("""r\d+$""").containsMatchIn(tag.trim())
+    fun isValidTag(tag: String): Boolean = Regex("""^v[\d.]+-combined-\d{8}-r\d+$""").containsMatchIn(tag.trim())
     fun isNewer(latestTag: String, currentVersionCode: Int): Boolean {
         val m = Regex("""r(\d+)$""").find(latestTag.trim()) ?: return false
         val release = m.groupValues[1].toIntOrNull() ?: return false
