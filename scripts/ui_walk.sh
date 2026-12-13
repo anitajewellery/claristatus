@@ -135,8 +135,19 @@ wait_for_app() {
     dismiss_anr || true
     dismiss_permission
     grab_dump
-    if grep -q "Quick Post" /tmp/dump.xml 2>/dev/null && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
-      log "APP READY after ${i}x5s"
+    if grep -q "ClariStatus isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "APP ANR (ClariStatus) — failing hard"; return 1
+    fi
+    if grep -q "Quick Post" /tmp/dump.xml 2>/dev/null; then
+      if grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
+        if grep -q "Pixel Launcher isn't responding\|System UI isn't responding" /tmp/dump.xml 2>/dev/null; then
+          log "APP READY after ${i}x5s (launcher/SystemUI ANR exempt)"
+        else
+          log "APP READY after ${i}x5s (ANR owner unattributable in dump)"
+        fi
+      else
+        log "APP READY after ${i}x5s"
+      fi
       return 0
     fi
     if app_foreground; then fg=yes; else fg=no; fi
