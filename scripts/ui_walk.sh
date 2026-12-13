@@ -409,7 +409,7 @@ capture_settings() {
     if grep -q "Licences\|Logout / re-link WhatsApp" "emulator_dumps/$name.xml"; then
       log "SETTINGS_CAPTURED=1 $name"; shot "$name"; back; sleep 2
     else
-      log "SETTINGS_CAPTURED=0 $name"; shot "${name}_miss"
+      log "SETTINGS_CAPTURED=0 $name"; mv "emulator_dumps/$name.xml" "emulator_dumps/${name}_miss.xml" 2>/dev/null; shot "${name}_miss"
     fi
   else
     log "SETTINGS_CAPTURED=0 $name"; dumpwin "${name}_miss"; shot "${name}_miss"
