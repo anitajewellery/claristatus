@@ -311,7 +311,7 @@ private fun HomeTopBar(
                 onClick = {
                     // Connected: linking/logout lives in Settings.
                     // Anything else: straight to linking.
-                    if (phase == "connected") showSettings = true else showPairing = true
+                    if (phase == "connected" || phase == "checking") showSettings = true else showPairing = true
                 }
             )
         }
@@ -341,6 +341,7 @@ private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier 
     )
     val (label, fullLabel, dot) = when (phase) {
         "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", EmeraldPrimary)
+        "checking" -> Triple("Checking connection", "Checking WhatsApp connection", WarningYellow)
         "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", WarningYellow)
         "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", WarningYellow)
         else -> Triple("Link WhatsApp", "Link WhatsApp", ErrorRed)
@@ -387,7 +388,7 @@ private fun rememberWhatsAppPhase(): String {
         suspend fun poll(): String {
             val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
             val raw = (res as? NativeResult.Ok)?.value ?: ""
-            return kv(raw, "phase") ?: phase
+            return phaseAfterPoll(kv(raw, "phase"))
         }
         // Immediate first poll: if the bot is already running (the
         // common reopen case) this returns the true phase at once.
@@ -452,7 +453,7 @@ private fun ClariStatusSettingsDialog(
                     "about" -> AboutPage(context) { page = null }
                     else -> {
                         SettingsRow(
-                            if (phase == "connected") "WhatsApp connected" else "Link WhatsApp",
+                            when (phase) { "connected" -> "WhatsApp connected"; "checking" -> "Checking connection"; else -> "Link WhatsApp" },
                             "Pair this phone for direct Status posting"
                         ) { onLinkWhatsApp() }
                         SettingsRow("Logout / re-link WhatsApp", "Clear the saved session and pair again") {

@@ -563,6 +563,16 @@ object WhatsAppPhaseCache {
     @Volatile var lastKnown: String = "starting"
 }
 
+/**
+ * Phase to display after one nativeState poll. A failed or
+ * phase-less poll is "checking", never the previous phase: a seeded
+ * or remembered "connected" must not survive a check that produced
+ * no live reading (Lucy finding, PR #64). Connected is shown again
+ * only when a fresh poll actually returns it. The reopen seed is
+ * untouched — it displays only until the first poll returns.
+ */
+internal fun phaseAfterPoll(polledPhase: String?): String = polledPhase ?: "checking"
+
 /** Session health card: connected/resuming/terminal, no phone shown. */
 @Composable
 fun SessionHealthCard() {
@@ -586,10 +596,12 @@ fun SessionHealthCard() {
             val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
-            phase = kv(raw, "phase") ?: phase
+            phase = phaseAfterPoll(kv(raw, "phase"))
             WhatsAppPhaseCache.lastKnown = phase
-            attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
-            diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} disc=${kv(raw, "disconnect_count") ?: "?"} recon=${kv(raw, "reconnect_count") ?: "?"} reason=${kv(raw, "last_disconnect_reason") ?: ""} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
+            if (res is NativeResult.Ok) {
+                attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
+                diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} disc=${kv(raw, "disconnect_count") ?: "?"} recon=${kv(raw, "reconnect_count") ?: "?"} reason=${kv(raw, "last_disconnect_reason") ?: ""} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
+            }
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.
@@ -606,6 +618,7 @@ fun SessionHealthCard() {
     }
     val label = startError ?: when (phase) {
         "connected" -> "WhatsApp connected"
+        "checking" -> "Checking connection"
         "pair-code-pending" -> "Pairing code waiting"
         "stream-replaced" -> "Session replaced on another device"
         "stream-error" -> "WhatsApp stream error"
