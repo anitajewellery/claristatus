@@ -90,6 +90,7 @@ fun RustPostDialog(
     var showContacts by remember { mutableStateOf(false) }
     var contactQuery by remember { mutableStateOf("") }
     var manualNumber by remember { mutableStateOf("+91") }
+    var manualError by remember { mutableStateOf<String?>(null) }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
 
@@ -315,7 +316,7 @@ fun RustPostDialog(
                     if (showContacts) {
                         if (contacts.isEmpty()) {
                             Text(
-                                "No synced contacts yet (0 named) — send stays blocked. Wait for sync or re-link.",
+                                "No synced contacts yet — type a number below or wait for sync.",
                                 color = WarningYellow, fontSize = 13.sp
                             )
                         }
@@ -328,8 +329,15 @@ fun RustPostDialog(
                             modifier = Modifier.fillMaxWidth())
                         TextButton(onClick = {
                             val n = com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber)
-                            if (n is com.claristatus.app.domain.NormalisedPhone.Ok) confirmContact = n.e164Digits to n.e164Digits
+                            if (n is com.claristatus.app.domain.NormalisedPhone.Ok) {
+                                scope.launch {
+                                    val h = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeRegisterManualContact(n.e164Digits) } }
+                                    if (h is NativeResult.Ok && !h.value.startsWith("error")) confirmContact = h.value to n.e164Digits
+                                    else manualError = "Could not register number — check connection"
+                                }
+                            } else manualError = "Invalid number — include country code"
                         }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = TextPrimary) }
+                        manualError?.let { Text(it, color = WarningYellow, fontSize = 13.sp) }
                         contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
                             TextButton(
                                 onClick = { confirmContact = contact },
