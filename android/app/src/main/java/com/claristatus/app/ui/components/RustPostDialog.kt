@@ -714,7 +714,7 @@ fun UpdateCard() {
                 if (com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
                     apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(json)
                     status = if (apkUrl != null) "Update available: $tag" else "Update found but no APK asset"
-                } else status = "Up to date"
+                } else status = if (com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"
             }
         }) { Text("Check for updates", color = TextPrimary) }
         status?.let { Text(it, color = TextSecondary, fontSize = 13.sp) }
