@@ -447,8 +447,9 @@ private fun ClariStatusSettingsDialog(
             border = BorderStroke(1.dp, ObsidianBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
+            Column(Modifier.padding(20.dp)) {
             Column(
-                Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Settings", style = MaterialTheme.typography.titleLarge,
@@ -477,11 +478,12 @@ private fun ClariStatusSettingsDialog(
                         UpdateCard()
                         SettingsRow("About ClariStatus", "Version and credits") { page = "about" }
                         message?.let { Text(it, color = ErrorRed) }
-                        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                            Text("Close", color = TextSecondary)
-                        }
                     }
                 }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                Text("Close", color = TextSecondary)
+            }
             }
         }
     }
