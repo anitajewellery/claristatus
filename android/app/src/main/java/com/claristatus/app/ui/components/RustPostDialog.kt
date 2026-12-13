@@ -89,6 +89,7 @@ fun RustPostDialog(
     var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var showContacts by remember { mutableStateOf(false) }
     var contactQuery by remember { mutableStateOf("") }
+    var manualNumber by remember { mutableStateOf("+91") }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
 
@@ -322,6 +323,13 @@ fun RustPostDialog(
                         OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
                             label = { Text("Search contacts") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it },
+                            label = { Text("Or type number with country code") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth())
+                        TextButton(onClick = {
+                            val n = com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber)
+                            if (n is com.claristatus.app.domain.NormalisedPhone.Ok) confirmContact = n.e164Digits to n.e164Digits
+                        }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = TextPrimary) }
                         contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
                             TextButton(
                                 onClick = { confirmContact = contact },
