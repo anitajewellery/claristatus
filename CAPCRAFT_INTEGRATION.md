@@ -15,8 +15,8 @@ of the licence-assets + session-recovery fix. Build proof is the
   section 13 (network use) reaches any hosted companion serving a modified
   version — see `NOTICE`.
 - **Submodule**: `capcraft/` -> banishwor/capcraft-android @
-  `849d815051e88e3ba7ef221d0e3900e809eefda9` (branch
-  `claristatus-library-handoff`, PR #1 on the fork; based on upstream
+  `321730104d8c2c36ca193121791cb7c83d573ee7` (branch
+  `claristatus/variant-a-home`, on top of `claristatus-library-handoff`, PR #1 on the fork; based on upstream
   bearcraft-studios/capcraft-android main `31b4109`, 2026-11-04).
 - **Library module**: `android/settings.gradle.kts` includes `:capcraft` with
   projectDir `../capcraft/src/crates/capcraft-android/android/app`;
