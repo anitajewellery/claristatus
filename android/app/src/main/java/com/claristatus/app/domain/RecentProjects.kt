@@ -33,7 +33,7 @@ object RecentProjects {
         val items = list(ctx); items.firstOrNull { it.id == id }?.let { File(it.convertedPath).delete() }
         save(ctx, items.filter { it.id != id })
     }
-    private fun measure(f: File): Triple<Int?,Int?,Long?> = runCatching { val m=MediaMetadataRetriever(); m.setDataSource(f.absolutePath); val t=Triple(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull(), m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull(), m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()); m.release(); t }.getOrDefault(Triple(null,null,null))
+    private fun measure(f: File): Triple<Int?,Int?,Long?> = runCatching { val m=MediaMetadataRetriever(); m.setDataSource(f.absolutePath); try { val w=m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull(); val h=m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull(); val rot=m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0; val swap=rot==90||rot==270; Triple(if(swap) h else w, if(swap) w else h, m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()) } finally { m.release() } }.getOrDefault(Triple(null,null,null))
     private fun sha256(f: File): String? = runCatching { val d=MessageDigest.getInstance("SHA-256"); f.inputStream().use{ val b=ByteArray(8192); while(true){ val n=it.read(b); if(n<0) break; d.update(b,0,n)} }; d.digest().joinToString(""){"%02x".format(it)} }.getOrNull()
     private fun save(ctx: Context, items: List<RecentProject>) {
         val arr = JSONArray(); items.forEach { arr.put(JSONObject()
