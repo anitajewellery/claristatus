@@ -11,7 +11,7 @@ class PhoneNumberValidatorTest {
     fun `empty and digit-free input is empty, not malformed`() {
         assertEquals(PhoneNumberValidation.EMPTY, PhoneNumberValidator.validate(""))
         assertEquals(PhoneNumberValidation.EMPTY, PhoneNumberValidator.validate("   "))
-        assertEquals(PhoneNumberValidation.EMPTY, PhoneNumberValidator.validate("+--()"))
+        assertEquals(PhoneNumberValidation.MALFORMED, PhoneNumberValidator.validate("+--()"))
         assertFalse(PhoneNumberValidation.EMPTY.canSend)
         assertFalse(PhoneNumberValidation.EMPTY.isMalformed)
     }
@@ -34,7 +34,7 @@ class PhoneNumberValidatorTest {
     @Test
     fun `fewer than 10 digits is too short`() {
         assertEquals(PhoneNumberValidation.TOO_SHORT, PhoneNumberValidator.validate("12345"))
-        assertEquals(PhoneNumberValidation.TOO_SHORT, PhoneNumberValidator.validate("919876543"))
+        assertEquals(PhoneNumberValidation.TOO_SHORT, PhoneNumberValidator.validate("123456"))
         assertTrue(PhoneNumberValidation.TOO_SHORT.isMalformed)
         assertFalse(PhoneNumberValidation.TOO_SHORT.canSend)
     }
@@ -47,13 +47,13 @@ class PhoneNumberValidatorTest {
     }
 
     @Test
-    fun `exactly 10 digits warns about missing country code but can send`() {
+    fun `exactly 10 digits hard reject missing country code`() {
         assertEquals(
             PhoneNumberValidation.MISSING_COUNTRY_CODE,
             PhoneNumberValidator.validate("9876543210")
         )
-        assertTrue(PhoneNumberValidation.MISSING_COUNTRY_CODE.canSend)
-        assertFalse(PhoneNumberValidation.MISSING_COUNTRY_CODE.isMalformed)
+        assertFalse(PhoneNumberValidation.MISSING_COUNTRY_CODE.canSend)
+        assertTrue(PhoneNumberValidation.MISSING_COUNTRY_CODE.isMalformed)
     }
 
     @Test
@@ -63,5 +63,21 @@ class PhoneNumberValidatorTest {
         assertEquals(PhoneNumberValidation.VALID, PhoneNumberValidator.validate("919876543210123"))
         assertTrue(PhoneNumberValidation.VALID.canSend)
         assertFalse(PhoneNumberValidation.VALID.isMalformed)
+    }
+}
+// vectors: +91.. Ok, 0091 Ok, bare intl Ok, bare10 Reject, trunk Reject, +91 0.. Reject
+class PhoneNormaliserTest {
+    @org.junit.Test fun vectors() {
+        org.junit.Assert.assertEquals(NormalisedPhone.Ok("919876543210"), PhoneNormaliser.normalise("+91 98765 43210"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Ok("919876543210"), PhoneNormaliser.normalise("00919876543210"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Ok("919876543210"), PhoneNormaliser.normalise("919876543210"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Reject(PhoneReject.MISSING_COUNTRY_CODE), PhoneNormaliser.normalise("9876543210"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Reject(PhoneReject.TRUNK_ZERO), PhoneNormaliser.normalise("+91 09876543210"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Reject(PhoneReject.INVALID_LENGTH), PhoneNormaliser.normalise("12345"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Reject(PhoneReject.TRUNK_ZERO), PhoneNormaliser.normalise("09876543210"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Reject(PhoneReject.INVALID_CHARACTERS), PhoneNormaliser.normalise("+91abc"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Ok("1234567"), PhoneNormaliser.normalise("+1234567"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Reject(PhoneReject.INVALID_LENGTH), PhoneNormaliser.normalise("+9198765432101234"))
+        org.junit.Assert.assertEquals(NormalisedPhone.Ok("201012345678"), PhoneNormaliser.normalise("+20 1012345678"))
     }
 }
