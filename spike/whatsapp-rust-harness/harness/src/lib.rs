@@ -71,6 +71,28 @@ impl Shared {
             _ => false,
         }
     }
+    /// Stamp phase_since at the phase EVENT, not when a poll first
+    /// observes it, so the stuck-restart clock is honest after the
+    /// app was backgrounded (reopen-lag slice).
+    fn set_phase(&mut self, phase: &str) {
+        if self.phase != phase {
+            self.phase = phase.to_string();
+            self.last_phase = phase.to_string();
+            self.phase_since = Some(Instant::now());
+            if phase == "connected" {
+                RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    }
+    fn phase_age_s(&self) -> u64 {
+        if self.pair_code_expired() {
+            // Age of the expired phase runs from the expiry instant.
+            let issued = self.pair_code_issued_at.map(|t| t.elapsed()).unwrap_or_default();
+            let timeout = self.pair_code_timeout.unwrap_or_default();
+            return issued.saturating_sub(timeout).as_secs();
+        }
+        self.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0)
+    }
     fn effective_phase(&self) -> &str {
         if self.pair_code_expired() {
             "pair-code-expired"
@@ -284,16 +306,9 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
         let mut guard = state().lock().unwrap();
         if let Some(existing) = guard.as_ref() {
             let (phase, stuck) = {
-                let mut g = existing.shared.lock().unwrap();
+                let g = existing.shared.lock().unwrap();
                 let cur = g.effective_phase().to_string();
-                if cur != g.last_phase {
-                    if cur == "connected" {
-                        RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
-                    }
-                    g.last_phase = cur.clone();
-                    g.phase_since = Some(Instant::now());
-                }
-                let age = g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                let age = g.phase_age_s();
                 let attempts = RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst);
                 let stuck = (phone.trim().is_empty() && stuck_restart(&cur, age, attempts)) || (!phone.trim().is_empty() && matches!(cur.as_str(), "starting" | "disconnected"));
                 if stuck {
@@ -349,14 +364,14 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                     g.pair_code = Some(code);
                     g.pair_code_issued_at = Some(Instant::now());
                     g.pair_code_timeout = Some(timeout);
-                    g.phase = "pair-code-pending".to_string();
+                    g.set_phase("pair-code-pending");
                 }
             })
             .on_pair_code_error(move |err, _client| {
                 let s = s_err.clone();
                 async move {
                     let mut g = s.lock().unwrap();
-                    g.phase = "pair-code-error".to_string();
+                    g.set_phase("pair-code-error");
                     g.last_error = Some(format!("{err:?}"));
                 }
             })
@@ -397,7 +412,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                     g.reconnect_count += 1;
                                 }
                                 g.connect_count += 1;
-                                g.phase = "connected".to_string();
+                                g.set_phase("connected");
                                 g.pair_code = None;
                             }
                             Event::Disconnected(d) => {
@@ -406,12 +421,12 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                 // next attempt so a stuck loop is visible.
                                 g.connect_attempts += 1;
                                 if g.phase != "logged-out" {
-                                    g.phase = "disconnected".to_string();
+                                    g.set_phase("disconnected");
                                 }
                                 g.last_disconnect_reason = Some(d.reason.to_string());
                             }
                             Event::LoggedOut(_) => {
-                                g.phase = "logged-out".to_string();
+                                g.set_phase("logged-out");
                                 g.contacts.clear();
                                 g.contact_handles.clear();
                             }
@@ -420,11 +435,11 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                             // carries JIDs and several payloads carry the
                             // raw stanza; none of that crosses JNI.
                             Event::PairError(e) => {
-                                g.phase = "pair-error".to_string();
+                                g.set_phase("pair-error");
                                 g.last_error = Some(format!("pair-error: {}", e.error));
                             }
                             Event::ConnectFailure(e) => {
-                                g.phase = "connect-failure".to_string();
+                                g.set_phase("connect-failure");
                                 g.last_error = Some(match &e.message {
                                     Some(m) => {
                                         format!("connect-failure: {:?} {m}", e.reason)
@@ -433,16 +448,16 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                 });
                             }
                             Event::StreamError(e) => {
-                                g.phase = "stream-error".to_string();
+                                g.set_phase("stream-error");
                                 g.last_error = Some(format!("stream-error: {}", e.code));
                             }
                             Event::ClientOutdated(_) => {
-                                g.phase = "client-outdated".to_string();
+                                g.set_phase("client-outdated");
                                 g.last_error =
                                     Some("client-outdated: server rejected client version".to_string());
                             }
                             Event::TemporaryBan(e) => {
-                                g.phase = "temporary-ban".to_string();
+                                g.set_phase("temporary-ban");
                                 g.last_error = Some(format!(
                                     "temporary-ban: {:?} expire={}s",
                                     e.code,
@@ -450,7 +465,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
                                 ));
                             }
                             Event::StreamReplaced(_) => {
-                                g.phase = "stream-replaced".to_string();
+                                g.set_phase("stream-replaced");
                                 g.last_error = Some(
                                     "stream-replaced: another session took over".to_string(),
                                 );
@@ -513,7 +528,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
             jstr(&mut env, "ok")
         }
         Err(e) => {
-            shared.lock().unwrap().phase = "error".to_string();
+            shared.lock().unwrap().set_phase("error");
             jstr(&mut env, &format!("error: {e:#}"))
         }
     }
@@ -566,15 +581,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
     let s = match guard.as_ref() {
         None => "phase=not-started connected=false".to_string(),
         Some(st) => {
-            let mut g = st.shared.lock().unwrap();
-            let cur = g.effective_phase().to_string();
-            if cur != g.last_phase {
-                if cur == "connected" {
-                    RESTART_ATTEMPTS.store(0, std::sync::atomic::Ordering::SeqCst);
-                }
-                g.last_phase = cur;
-                g.phase_since = Some(Instant::now());
-            }
+            let g = st.shared.lock().unwrap();
             format!(
                 "phase={} connected={} pair_code_remaining_s={} pair_code_refresh_requests={} \
                  connect_attempts={} connect_count={} disconnect_count={} reconnect_count={} \
@@ -590,9 +597,9 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeState(
                 g.last_disconnect_reason.clone().unwrap_or_default(),
                 g.last_error.clone().unwrap_or_default().replace(' ', "_"),
                 RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst),
-                g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0),
+                g.phase_age_s(),
                 {
-                    let age = g.phase_since.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                    let age = g.phase_age_s();
                     let att = RESTART_ATTEMPTS.load(std::sync::atomic::Ordering::SeqCst);
                     if matches!(g.effective_phase(), "starting" | "disconnected") && att < 3 {
                         ([30u64, 60, 120][att.min(2) as usize]).saturating_sub(age) as i64
@@ -884,9 +891,27 @@ mod tests {
         g.pair_code_issued_at = Some(Instant::now());
         assert_eq!(g.effective_phase(), "pair-code-pending");
         // Connected wins over a stale pair-code clock.
-        g.phase = "connected".to_string();
+        g.set_phase("connected");
         g.pair_code_issued_at = Some(Instant::now() - Duration::from_secs(120));
         assert_eq!(g.effective_phase(), "connected");
+    }
+
+    #[test]
+    fn phase_age_stamped_at_event_not_observation() {
+        let mut g = Shared {
+            phase: "connected".to_string(),
+            phase_since: Some(Instant::now() - Duration::from_secs(90)),
+            ..Default::default()
+        };
+        // Disconnect event stamps now: age restarts at the event,
+        // however long the previous phase ran unobserved.
+        g.set_phase("disconnected");
+        assert_eq!(g.phase_age_s(), 0);
+        // Re-observing the same phase does not restamp.
+        g.phase_since = Some(Instant::now() - Duration::from_secs(45));
+        g.set_phase("disconnected");
+        assert_eq!(g.phase_age_s(), 45);
+        assert!(stuck_restart("disconnected", g.phase_age_s(), 0));
     }
 
     #[test]

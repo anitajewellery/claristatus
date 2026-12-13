@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,10 +15,15 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +49,7 @@ import kotlinx.coroutines.withContext
 /**
  * Approved UI spec (Bani, 12 Dec 2026): CapCraft's existing home screen
  * kept as-is underneath (projects, tools, editor unchanged), with our
- * needed buttons added on top — a big prominent Quick Convert button
+ * needed buttons added on top — a big prominent Quick Post button
  * and a WhatsApp status chip beside it — plus a Settings entry carrying
  * WhatsApp linking / logout-re-link and licences/about. Visible
  * branding is ClariStatus; the editor's own licence attribution stays
@@ -86,87 +92,86 @@ fun CapCraftHome(
     }
 
     CapCraftTheme {
-        Box(modifier.fillMaxSize()) {
-            when (val r = ready) {
-                null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentCyan)
-                }
-                else -> r.fold(
-                    onSuccess = {
-                        val current = editor
-                        if (current == null) {
-                            // The top bar is in-flow, not an overlay: its
-                            // space is reserved above every tab, so it can
-                            // never cover the Projects filters or the Me
-                            // tab's first row. HomeScreen does not expose
-                            // its tab, so reserving space on all tabs is
-                            // the app-side way to keep them uncovered.
-                            Column(Modifier.fillMaxSize()) {
-                                HomeTopBar(
-                                    isLoadingMetadata = isLoadingMetadata,
-                                    onQuickConvert = onQuickConvert
-                                )
-                                // Recent projects (#42) mounted under the
-                                // top bar, mount-only: repost/delete are
-                                // wired inside the card. Height-capped and
-                                // scrollable so a full 20-entry list can
-                                // never squeeze the home below it; renders
-                                // nothing when there are no recents.
-                                Box(
-                                    Modifier.fillMaxWidth()
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp)
-                                ) {
-                                    RecentProjectsCard()
-                                }
-                                Box(
-                                    Modifier.weight(1f).fillMaxWidth()
-                                        .consumeWindowInsets(WindowInsets.statusBars)
-                                ) {
-                                    HomeScreen(
-                                        shared = emptyList(),
-                                        consumeShared = {},
-                                        open = { path, incoming, then ->
-                                            editor = Triple(path, incoming, then)
-                                        }
-                                    )
-                                    MediaPickerHost()
-                                }
-                            }
-                        } else {
-                            EditorScreen(
-                                path = current.first,
-                                incoming = current.second,
-                                then = current.third,
-                                close = { editor = null }
-                            )
-                            MediaPickerHost()
-                        }
-                    },
-                    onFailure = {
-                        // Editor engine failed: Quick Convert must not be
-                        // blocked by editing, and Settings (linking,
-                        // licences) stays reachable too — the same top
-                        // bar carries both.
-                        Column(Modifier.fillMaxSize()) {
-                            HomeTopBar(
-                                isLoadingMetadata = isLoadingMetadata,
-                                onQuickConvert = onQuickConvert
-                            )
-                            Box(
-                                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "The editor could not start. Quick Convert still works.",
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
+        val current = editor
+        if (current != null && ready?.isSuccess == true) {
+            Box(modifier.fillMaxSize()) {
+                EditorScreen(
+                    path = current.first,
+                    incoming = current.second,
+                    then = current.third,
+                    close = { editor = null }
                 )
+                MediaPickerHost()
+            }
+        } else {
+            // Reopen-lag slice: the header (Quick Post + WhatsApp chip +
+            // session resume) composes immediately, never gated on
+            // CapCraftEngine.init. The top bar is in-flow, not an
+            // overlay: its space is reserved above every tab, so it
+            // can never cover the Projects filters or the Me tab's
+            // first row.
+            Column(modifier.fillMaxSize()) {
+                HomeTopBar(
+                    isLoadingMetadata = isLoadingMetadata,
+                    onQuickConvert = onQuickConvert
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (val r = ready) {
+                        null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = AccentCyan)
+                        }
+                        else -> r.fold(
+                            onSuccess = {
+                                Column(Modifier.fillMaxSize()) {
+                                    // Recent conversions (#42) mounted
+                                    // under the top bar, mount-only:
+                                    // repost/delete wired inside the
+                                    // card. Height-capped and scrollable
+                                    // so a full 20-entry list can never
+                                    // squeeze the home below it; renders
+                                    // nothing when there are no recents.
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .heightIn(max = 240.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        RecentProjectsCard()
+                                    }
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth()
+                                            .consumeWindowInsets(WindowInsets.statusBars)
+                                            .consumeWindowInsets(WindowInsets.navigationBars)
+                                    ) {
+                                        HomeScreen(
+                                            shared = emptyList(),
+                                            consumeShared = {},
+                                            open = { path, incoming, then ->
+                                                editor = Triple(path, incoming, then)
+                                            }
+                                        )
+                                        MediaPickerHost()
+                                    }
+                                }
+                            },
+                            onFailure = {
+                                // Editor engine failed: Quick Post must
+                                // not be blocked by editing, and Settings
+                                // stays reachable in the header above.
+                                Box(
+                                    Modifier.fillMaxSize().padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "The editor could not start. Quick Post still works.",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -187,11 +192,13 @@ private fun QuickConvertButton(
         // Slimmer than the default 24dp sides so the label keeps room
         // in a weighted slot on a 360dp screen at font-scale 1.3.
         contentPadding = PaddingValues(horizontal = 10.dp),
+        // Variant A: white primary pill in the hero's own style,
+        // like the New video / Edit photo cards below it.
         colors = ButtonDefaults.buttonColors(
-            containerColor = AccentCyan,
+            containerColor = Color.White,
             contentColor = Color.Black
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(28.dp)
     ) {
         if (isLoadingMetadata) {
             CircularProgressIndicator(
@@ -211,7 +218,7 @@ private fun QuickConvertButton(
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                "Quick Convert",
+                "Quick Post",
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -221,7 +228,13 @@ private fun QuickConvertButton(
     }
 }
 
-/** Quick Convert + WhatsApp chip + Settings, added on top of the home. */
+/**
+ * Variant A hero header (Bani/Jarvis, 13 Dec 2026): ClariStatus
+ * branding + tagline in the hero gradient, Quick Post primary white
+ * pill, WhatsApp chip beside it, Settings gear top-right. The black
+ * band is gone: this header carries the hero gradient itself and the
+ * single status-bar inset; the home below consumes its insets.
+ */
 @Composable
 private fun HomeTopBar(
     isLoadingMetadata: Boolean,
@@ -231,46 +244,78 @@ private fun HomeTopBar(
     var showSettings by remember { mutableStateOf(false) }
     var showPairing by remember { mutableStateOf(false) }
     val phase = rememberWhatsAppPhase()
+    // Checklist item 7: at larger font scales the tagline goes first
+    // so Quick Post + Link WhatsApp never crowd each other.
+    val showTagline = LocalDensity.current.fontScale <= 1.15f
 
-    // Weighted slots + single-line ellipsis: Quick Convert, the chip
-    // and the gear all stay fully on screen and tappable at 360dp
-    // wide and font-scale 1.3; only label text may ellipsize.
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        QuickConvertButton(
-            isLoadingMetadata,
-            onQuickConvert,
-            modifier = Modifier.weight(1.3f)
-        )
-        WhatsAppChip(
-            phase = phase,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                // Connected: linking/logout lives in Settings.
-                // Anything else: straight to linking.
-                if (phase == "connected") showSettings = true else showPairing = true
-            }
-        )
-        Surface(
-            color = ObsidianCard,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, ObsidianBorder),
-            modifier = Modifier.size(56.dp).clickable { showSettings = true }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.Settings,
-                    contentDescription = "Settings",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(24.dp)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2))
                 )
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "ClariStatus",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (showTagline) {
+                    Text(
+                        "Clear status, full quality",
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+            Surface(
+                color = Color.White.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.size(48.dp).clickable { showSettings = true }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+        // Weighted slots + single-line ellipsis: Quick Post and the
+        // chip stay fully on screen and tappable at 360dp wide and
+        // font-scale 1.3; only label text may ellipsize.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            QuickConvertButton(
+                isLoadingMetadata,
+                onQuickConvert,
+                modifier = Modifier.weight(1.1f)
+            )
+            WhatsAppChip(
+                phase = phase,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    // Connected: linking/logout lives in Settings.
+                    // Anything else: straight to linking.
+                    if (phase == "connected" || phase == "checking") showSettings = true else showPairing = true
+                }
+            )
         }
     }
 
@@ -291,32 +336,38 @@ private fun HomeTopBar(
 
 @Composable
 private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    // Short visible labels so the chip fits its weighted slot; the
-    // full state stays as the accessibility description.
+    // Connected is a quiet glass chip; disconnected escalates to a
+    // filled Link WhatsApp pill in the same spot at full tap height.
+    val needsLink = phase in listOf(
+        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error"
+    )
     val (label, fullLabel, dot) = when (phase) {
-        "connected" -> Triple("Connected", "WhatsApp connected", EmeraldPrimary)
+        "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", EmeraldPrimary)
+        // Short visible label so the portrait chip never ellipsises;
+        // fullLabel below is the contentDescription screen readers get.
+        "checking" -> Triple("Checking…", "Checking connection", WarningYellow)
         "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", WarningYellow)
         "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", WarningYellow)
-        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" ->
-            Triple("Link WhatsApp", "Link WhatsApp", ErrorRed)
-        else -> Triple("Link WhatsApp", "Link WhatsApp", TextSecondary)
+        else -> Triple("Link WhatsApp", "Link WhatsApp", ErrorRed)
     }
     Surface(
-        color = ObsidianCard,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, ObsidianBorder),
+        color = if (needsLink) AccentCyan else Color.White.copy(alpha = 0.25f),
+        shape = RoundedCornerShape(28.dp),
         modifier = modifier.height(56.dp)
+            .semantics(mergeDescendants = true) { contentDescription = fullLabel }
             .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp),
+            Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Surface(color = dot, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(8.dp)) {}
+            if (!needsLink) {
+                Surface(color = dot, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(8.dp)) {}
+            }
             Text(
                 label,
-                color = TextPrimary,
+                color = if (needsLink) Color.Black else Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -326,20 +377,39 @@ private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier 
     }
 }
 
-/** Polls the WhatsApp session phase; resumes a saved session once. */
+/**
+ * Polls the WhatsApp session phase; resumes a saved session once.
+ * Seeded from the last known phase and saveable across recreation,
+ * with the first poll immediate (before the resume start), so a
+ * connected session shows connected instantly on reopen while any
+ * reconnect continues in the background.
+ */
 @Composable
 private fun rememberWhatsAppPhase(): String {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by remember { mutableStateOf("starting") }
+    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
     LaunchedEffect(Unit) {
+        suspend fun poll(): String {
+            val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
+            val raw = (res as? NativeResult.Ok)?.value ?: ""
+            return phaseAfterPoll(kv(raw, "phase"))
+        }
+        // Immediate first poll: if the bot is already running (the
+        // common reopen case) this returns the true phase at once.
+        // "not-started" before the resume below must not overwrite a
+        // seeded connected state.
+        val first = poll()
+        if (first != "not-started") {
+            phase = first
+            WhatsAppPhaseCache.lastKnown = first
+        }
         withContext(Dispatchers.IO) {
             SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         }
         while (true) {
-            val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
-            val raw = (res as? NativeResult.Ok)?.value ?: ""
-            phase = kv(raw, "phase") ?: "unknown"
+            phase = poll()
+            WhatsAppPhaseCache.lastKnown = phase
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.
@@ -388,7 +458,7 @@ private fun ClariStatusSettingsDialog(
                     "about" -> AboutPage(context) { page = null }
                     else -> {
                         SettingsRow(
-                            if (phase == "connected") "WhatsApp connected" else "Link WhatsApp",
+                            when (phase) { "connected" -> "WhatsApp connected"; "checking" -> "Checking connection"; else -> "Link WhatsApp" },
                             "Pair this phone for direct Status posting"
                         ) { onLinkWhatsApp() }
                         SettingsRow("Logout / re-link WhatsApp", "Clear the saved session and pair again") {

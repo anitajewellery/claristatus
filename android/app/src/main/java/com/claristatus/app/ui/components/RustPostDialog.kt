@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -552,12 +553,32 @@ internal fun parseContacts(raw: String): List<Pair<String, String>> =
         if (t.size == 2 && t[0].isNotBlank() && t[1].isNotBlank()) t[0] to t[1] else null
     }.sortedBy { it.second.lowercase() }
 
+/**
+ * Last known WhatsApp phase, process-wide. Seeds the chip/health card
+ * on recreation so a connected session shows connected instantly
+ * instead of flashing Resuming until the first poll returns
+ * (reopen-lag slice, Jarvis 13 Dec 2026).
+ */
+object WhatsAppPhaseCache {
+    @Volatile var lastKnown: String = "starting"
+}
+
+/**
+ * Phase to display after one nativeState poll. A failed or
+ * phase-less poll is "checking", never the previous phase: a seeded
+ * or remembered "connected" must not survive a check that produced
+ * no live reading (Lucy finding, PR #64). Connected is shown again
+ * only when a fresh poll actually returns it. The reopen seed is
+ * untouched — it displays only until the first poll returns.
+ */
+internal fun phaseAfterPoll(polledPhase: String?): String = polledPhase ?: "checking"
+
 /** Session health card: connected/resuming/terminal, no phone shown. */
 @Composable
 fun SessionHealthCard() {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by remember { mutableStateOf("—") }
+    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
     var diag by remember { mutableStateOf("") }
     var attempts by remember { mutableStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
@@ -575,9 +596,12 @@ fun SessionHealthCard() {
             val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
-            phase = kv(raw, "phase") ?: "—"
-            attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
-            diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
+            phase = phaseAfterPoll(kv(raw, "phase"))
+            WhatsAppPhaseCache.lastKnown = phase
+            if (res is NativeResult.Ok) {
+                attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
+                diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} disc=${kv(raw, "disconnect_count") ?: "?"} recon=${kv(raw, "reconnect_count") ?: "?"} reason=${kv(raw, "last_disconnect_reason") ?: ""} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
+            }
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.
@@ -594,6 +618,7 @@ fun SessionHealthCard() {
     }
     val label = startError ?: when (phase) {
         "connected" -> "WhatsApp connected"
+        "checking" -> "Checking connection"
         "pair-code-pending" -> "Pairing code waiting"
         "stream-replaced" -> "Session replaced on another device"
         "stream-error" -> "WhatsApp stream error"
@@ -648,7 +673,7 @@ fun RecentProjectsCard() {
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recent projects", color = TextPrimary, fontWeight = FontWeight.Bold)
+            Text("Recent conversions", color = TextPrimary, fontWeight = FontWeight.Bold)
             items.forEach { item ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) { Text(item.label, color = TextSecondary, fontSize = 13.sp); Text(listOf(item.width?.let{"${item.width}×${item.height}"} ?: "dims unknown", item.bitrate?.let{"${it/1000} kbps overall"} ?: "bitrate unknown", item.sizeBytes?.let{"${it/1024} KB"} ?: "size unknown", item.sha256?.take(12) ?: "sha unknown").joinToString(" · "), color = TextSecondary, fontSize = 11.sp) }

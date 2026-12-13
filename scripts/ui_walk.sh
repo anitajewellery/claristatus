@@ -4,8 +4,9 @@
 # line (the android-emulator-runner action runs its `script:` input line
 # by line in separate shells, so the whole walk lives in this file).
 #
-# Honest scope: without a picked video the app only exposes the picker
-# screen (EmptyPickerScreen) and the system photo picker. The editor
+# Honest scope: without a picked video the app only exposes the home
+# screen (Variant A hero + Quick Post pill) and the system photo
+# picker Quick Post opens. The editor
 # card, trim dialog and companion send dialog all require a selected
 # video, so the walk makes ONE best-effort attempt with a generated
 # test clip pushed to the device; if the editor is not reached it logs
@@ -110,7 +111,7 @@ dismiss_permission() {
 }
 
 # Is our activity the resumed one? Used to tell "app never came to
-# the foreground" (relaunch) apart from "app foreground but picker
+# the foreground" (relaunch) apart from "app foreground but home
 # text not rendered yet" (keep waiting).
 app_foreground() {
   adb shell dumpsys activity activities 2>/dev/null \
@@ -118,12 +119,15 @@ app_foreground() {
     | grep -q "$PKG"
 }
 
-# Wait until the picker screen's own text is visible (up to ~90s).
+# Wait until the home screen's own text is visible (up to ~90s):
+# the Variant A "Quick Post" pill. (The old "Select Video from
+# Gallery|Quick Convert" wait went stale when Variant A renamed the
+# entry point, and the walk timed out photographing a healthy home.)
 # A single am start can be dropped while the system is churning
 # through a global config change (the font_scale leg) on this 2 GB
 # emulator, leaving the launcher in front for the whole wait. So if
 # the app is not foreground, relaunch every ~15s instead of only
-# photographing the launcher. Still fail hard if the picker never
+# photographing the launcher. Still fail hard if Quick Post never
 # shows: retries never turn a genuine non-start into a pass.
 wait_for_app() {
   local i=0 fg
@@ -131,12 +135,12 @@ wait_for_app() {
     dismiss_anr || true
     dismiss_permission
     grab_dump
-    if grep -qE "Select Video from Gallery|Quick Convert" /tmp/dump.xml 2>/dev/null && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
+    if grep -q "Quick Post" /tmp/dump.xml 2>/dev/null && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
       log "APP READY after ${i}x5s"
       return 0
     fi
     if app_foreground; then fg=yes; else fg=no; fi
-    log "wait_for_app attempt $i: picker not visible, foreground=$fg pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
+    log "wait_for_app attempt $i: home (Quick Post) not visible, foreground=$fg pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
     if [ "$fg" = "no" ] && [ $((i % 3)) -eq 2 ] \
        && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null \
        && ! grep -q "send you notifications" /tmp/dump.xml 2>/dev/null; then
@@ -146,7 +150,7 @@ wait_for_app() {
     sleep 5
     i=$((i + 1))
   done
-  log "APP NOT READY after 90s — failing the walk (package $PKG never showed the picker)"
+  log "APP NOT READY after 90s — failing the walk (package $PKG never showed Quick Post)"
   return 1
 }
 
@@ -218,6 +222,21 @@ tap_frac() {
 
 back() { adb shell input keyevent 4; sleep 2; }
 
+# Tap the Quick Post pill by its text node. No coordinate fallback:
+# the old tap_frac 500 930 landed low on the screen, which on the
+# Variant A home is the tab bar / clipped card row, not the entry
+# point — a blind tap there photographs the wrong screen and calls
+# it a walk. Fail hard instead so a missing pill is a red walk.
+tap_quick_post() {
+  if tap_text "Quick Post"; then
+    return 0
+  fi
+  shot 00_quick_post_miss
+  dumpwin 00_quick_post_miss
+  log "WALK FAILED: Quick Post not tappable on home"
+  exit 1
+}
+
 # ---------------------------------------------------------------- walk
 adb install -r "$APK" 2>&1 | tee -a "$LOG"
 
@@ -251,7 +270,7 @@ else
   log "ffmpeg not available on runner — bonus editor attempt skipped"
 fi
 
-# ---- Launch & picker screen ----
+# ---- Launch & home screen (shot names keep the 01-08 numbering) ----
 if ! launch_app; then
   shot 00_launch_failed
   dumpwin 00_launch_failed
@@ -269,8 +288,21 @@ dismiss_permission
 shot 01_picker
 dumpwin 01_picker
 
+# The New video / Edit photo cards sit at the fold on this frame:
+# their labels are clipped by the scroll viewport in 01 (label
+# bounds end at the viewport bottom). Scroll the home content up
+# and shoot again so the labels can be judged in full — if they
+# are still clipped here, that is real in-app clipping, not fold
+# position. Scroll back to the top before tapping Quick Post.
+adb shell input swipe 360 1000 360 550 300
+sleep 2
+shot 01b_home_scrolled
+dumpwin 01b_home_scrolled
+adb shell input swipe 360 550 360 1000 300
+sleep 2
+
 # ---- System photo picker (reachable without any media) ----
-tap_text "Quick Convert" || tap_text "Select Video from Gallery" || tap_frac 500 930
+tap_quick_post
 sleep 3
 shot 02_photo_picker
 dumpwin 02_photo_picker
@@ -281,7 +313,7 @@ shot 03_picker_after_back
 # ---- Bonus: try to actually pick the generated clip ----
 EDITOR_REACHED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
-  tap_text "Quick Convert" || tap_text "Select Video from Gallery" || tap_frac 500 930
+  tap_quick_post
   sleep 3
   # First Recent thumbnail centre (below picker header; ~180,730 on
   # the 720x1280 walk frame). Wait for grid to render first.
@@ -342,7 +374,7 @@ PYEOF
     tap_text "720p" || true
     sleep 2
     shot 06_editor_after_quality_tap
-    back   # BackHandler with a video selected resets to the picker
+    back   # BackHandler with a video selected resets to home
     sleep 2
   else
     log "BONUS: editor NOT reached — generated clip not pickable in the photo picker (likely media scan); editor/trim/companion screens remain unwalked"
@@ -352,7 +384,7 @@ PYEOF
 fi
 log "EDITOR_REACHED=$EDITOR_REACHED"
 
-# ---- Picker in landscape (overflow check) ----
+# ---- Home in landscape (overflow check) ----
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 sleep 3
@@ -364,7 +396,7 @@ adb shell settings put system user_rotation 0
 adb shell settings put system accelerometer_rotation 1
 sleep 3
 
-# ---- Picker at font_scale 1.3 (budget-phone accessibility) ----
+# ---- Home at font_scale 1.3 (budget-phone accessibility) ----
 # Force-stop first, then change font_scale and let the global config
 # change settle before relaunching: launching into the churn on this
 # 2 GB emulator can lose the start and leave the launcher in front
