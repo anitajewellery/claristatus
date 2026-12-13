@@ -106,6 +106,20 @@ fun CapCraftHome(
                                     isLoadingMetadata = isLoadingMetadata,
                                     onQuickConvert = onQuickConvert
                                 )
+                                // Recent projects (#42) mounted under the
+                                // top bar, mount-only: repost/delete are
+                                // wired inside the card. Height-capped and
+                                // scrollable so a full 20-entry list can
+                                // never squeeze the home below it; renders
+                                // nothing when there are no recents.
+                                Box(
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(max = 240.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp)
+                                ) {
+                                    RecentProjectsCard()
+                                }
                                 Box(
                                     Modifier.weight(1f).fillMaxWidth()
                                         .consumeWindowInsets(WindowInsets.statusBars)
