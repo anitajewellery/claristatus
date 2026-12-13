@@ -403,8 +403,24 @@ open_settings() {
   log "MISS Settings gear"; return 1
 }
 
+
+capture_settings() {
+  name="$1"
+  if open_settings; then
+    dumpwin "$name"
+    if grep -q "Licences\|Logout / re-link WhatsApp" "emulator_dumps/$name.xml"; then
+      log "SETTINGS_CAPTURED=1 $name"; shot "$name"
+    else
+      log "SETTINGS_CAPTURED=0 $name"; shot "${name}_settings_miss"
+    fi
+    back; sleep 2
+  else
+    log "SETTINGS_CAPTURED=0 $name"; shot "${name}_settings_miss"
+  fi
+}
+
 # ---- Settings dialog (default font) ----
-if open_settings; then shot 07b_settings; dumpwin 07b_settings; back; sleep 2; fi
+capture_settings 07b_settings
 
 # ---- Home at font_scale 1.3 (budget-phone accessibility) ----
 # Force-stop first, then change font_scale and let the global config
@@ -430,7 +446,7 @@ if ! wait_for_app; then
   exit 1
 fi
 shot 08_picker_font130
-if open_settings; then shot 08b_settings_font130; dumpwin 08b_settings_font130; back; sleep 2; fi
+capture_settings 08b_settings_font130
 adb shell settings put system font_scale 1.0
 
 log "WALK DONE"
