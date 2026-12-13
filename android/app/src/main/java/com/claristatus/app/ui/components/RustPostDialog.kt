@@ -705,7 +705,7 @@ fun UpdateCard() {
             scope.launch {
                 status = "Checking for updates…"
                 val json = withContext(Dispatchers.IO) {
-                    runCatching { val c = java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases/latest").openConnection() as java.net.HttpURLConnection; c.connectTimeout=8000; c.readTimeout=8000; c.setRequestProperty("User-Agent","ClariStatus"); c.inputStream.bufferedReader().readText() }.getOrNull()
+                    runCatching { val c = java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases?per_page=1").openConnection() as java.net.HttpURLConnection; c.connectTimeout=8000; c.readTimeout=8000; c.setRequestProperty("User-Agent","ClariStatus"); c.inputStream.bufferedReader().readText() }.getOrNull()
                 }
                 if (gen != generation) return@launch
                 if (json == null) { status = "Update check failed — try manual download"; return@launch }
