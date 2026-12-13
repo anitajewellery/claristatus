@@ -33,4 +33,9 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.highestRelease(listOf("v1.1.0-combined-20261213-r14" to true)))
         assertNull(UpdateChecker.highestRelease(emptyList()))
     }
+    @Test fun draftForms() {
+        assertTrue(UpdateChecker.isDraftSegment("{\"draft\":true}"))
+        assertTrue(UpdateChecker.isDraftSegment("{\"draft\": true}"))
+        assertFalse(UpdateChecker.isDraftSegment("{\"draft\":false}"))
+    }
 }

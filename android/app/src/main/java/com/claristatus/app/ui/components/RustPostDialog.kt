@@ -711,7 +711,7 @@ fun UpdateCard() {
                 if (gen != generation) return@launch
                 if (json == null) { status = "Update check failed — try manual download"; return@launch }
                 val segs = Regex(""""tag_name"\s*:\s*"([^"]+)"""").findAll(json).toList()
-                val releases = segs.mapIndexed { i, m -> Triple(m.groupValues[1], json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length).let { Regex(""""draft"\s*:\s*true""").containsMatchIn(it) }, json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length)) }
+                val releases = segs.mapIndexed { i, m -> Triple(m.groupValues[1], json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length).let { com.claristatus.app.domain.UpdateChecker.isDraftSegment(it) }, json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length)) }
                 val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
                 val tag = best?.first ?: ""
                 val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1 until Int.MAX_VALUE.toLong() }?.toInt()

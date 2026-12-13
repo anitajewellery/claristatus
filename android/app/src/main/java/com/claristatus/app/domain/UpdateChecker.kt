@@ -14,6 +14,7 @@ object UpdateChecker {
         val release = releaseNumber(latestTag) ?: return false
         return release - 3 > currentVersionCode
     }
+    fun isDraftSegment(seg: String): Boolean = Regex(""""draft"\s*:\s*true""").containsMatchIn(seg)
     fun apkAssetUrl(assetsJson: String): String? =
         Regex(""""browser_download_url"\s*:\s*"([^"]+\.apk)"""").findAll(assetsJson).map{it.groupValues[1]}.toList().singleOrNull()
 }
