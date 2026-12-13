@@ -131,7 +131,7 @@ wait_for_app() {
     dismiss_anr || true
     dismiss_permission
     grab_dump
-    if grep -q "Select Video from Gallery" /tmp/dump.xml 2>/dev/null && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
+    if grep -qE "Select Video from Gallery|Quick Convert" /tmp/dump.xml 2>/dev/null && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
       log "APP READY after ${i}x5s"
       return 0
     fi
@@ -270,7 +270,7 @@ shot 01_picker
 dumpwin 01_picker
 
 # ---- System photo picker (reachable without any media) ----
-tap_text "Select Video from Gallery" || tap_frac 500 930
+tap_text "Quick Convert" || tap_text "Select Video from Gallery" || tap_frac 500 930
 sleep 3
 shot 02_photo_picker
 dumpwin 02_photo_picker
@@ -281,7 +281,7 @@ shot 03_picker_after_back
 # ---- Bonus: try to actually pick the generated clip ----
 EDITOR_REACHED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
-  tap_text "Select Video from Gallery" || tap_frac 500 930
+  tap_text "Quick Convert" || tap_text "Select Video from Gallery" || tap_frac 500 930
   sleep 3
   # First Recent thumbnail centre (below picker header; ~180,730 on
   # the 720x1280 walk frame). Wait for grid to render first.
