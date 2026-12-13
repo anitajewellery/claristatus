@@ -396,26 +396,23 @@ adb shell settings put system user_rotation 0
 adb shell settings put system accelerometer_rotation 1
 sleep 3
 
-
 open_settings() {
   # Settings gear has contentDescription "Settings"; tap_text matches text/desc.
   if tap_text "Settings"; then sleep 3; return 0; fi
   log "MISS Settings gear"; return 1
 }
 
-
 capture_settings() {
   name="$1"
   if open_settings; then
     dumpwin "$name"
     if grep -q "Licences\|Logout / re-link WhatsApp" "emulator_dumps/$name.xml"; then
-      log "SETTINGS_CAPTURED=1 $name"; shot "$name"
+      log "SETTINGS_CAPTURED=1 $name"; shot "$name"; back; sleep 2
     else
-      log "SETTINGS_CAPTURED=0 $name"; shot "${name}_settings_miss"
+      log "SETTINGS_CAPTURED=0 $name"; shot "${name}_miss"
     fi
-    back; sleep 2
   else
-    log "SETTINGS_CAPTURED=0 $name"; shot "${name}_settings_miss"
+    log "SETTINGS_CAPTURED=0 $name"; dumpwin "${name}_miss"; shot "${name}_miss"
   fi
 }
 
