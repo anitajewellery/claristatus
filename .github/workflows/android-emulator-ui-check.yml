@@ -20,6 +20,10 @@ jobs:
   emulator-ui-check:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    env:
+      NDK_VERSION: 29.0.14206865
+      GGML_NATIVE: "OFF"
+      CARGO_INCREMENTAL: "0"
 
     steps:
       - name: Checkout repository
@@ -48,14 +52,42 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
 
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y cmake libclang-dev
+      - name: FFmpeg for Android (cached)
+        id: ffmpeg
+        uses: actions/cache/restore@v4
+        with:
+          path: capcraft/src/vendor/ffmpeg/aarch64-linux-android
+          key: ffmpeg-aarch64-linux-android-${{ env.NDK_VERSION }}-${{ hashFiles('capcraft/src/scripts/ffmpeg-mobile.sh') }}
+      - name: FFmpeg for Android
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: capcraft/src/scripts/ffmpeg-mobile.sh aarch64-linux-android
+      - name: FFmpeg for Android (save)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: capcraft/src/vendor/ffmpeg/aarch64-linux-android
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+      - name: sherpa-onnx for Android
+        run: capcraft/src/scripts/sherpa-mobile.sh aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: capcraft/src
+          key: claristatus-capcraft-android
+
       - name: Run unit tests
         working-directory: android
-        run: bash gradlew testDebugUnitTest
+        run: |
+          eval "$(../capcraft/src/scripts/mobile-env.sh aarch64-linux-android)"
+          bash gradlew testDebugUnitTest -Pcapcraft.abis=arm64-v8a
 
       - name: Build Debug APK
         working-directory: android
         # gradlew is committed without the executable bit in this repo.
-        run: bash gradlew assembleDebug
+        run: |
+          eval "$(../capcraft/src/scripts/mobile-env.sh aarch64-linux-android)"
+          bash gradlew assembleDebug -Pcapcraft.abis=arm64-v8a
 
       # The ubuntu-22.04 runner reaches the emulator step with only
       # ~6.8 GB free, but the AVD needs ~7.4 GB to create its userdata
