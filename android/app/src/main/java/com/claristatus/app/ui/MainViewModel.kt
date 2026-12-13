@@ -28,6 +28,8 @@ import com.claristatus.app.domain.PendingSendRestore
 import com.claristatus.app.domain.PersistedPendingSend
 import com.claristatus.app.domain.CompanionSendStillUploadingException
 import com.claristatus.app.domain.DiscoveredCompanion
+import com.claristatus.app.domain.NormalisedPhone
+import com.claristatus.app.domain.PhoneNormaliser
 import com.claristatus.app.domain.PhoneNumberValidator
 import com.claristatus.app.domain.ShareManager
 import com.claristatus.app.domain.TargetConfigResolver
@@ -1210,7 +1212,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendCompanionFromDialog(context: Context) {
         val state = _companionSendUiState.value ?: return
         // Same gate the dialog's Send button uses: clearly malformed
-        // numbers never leave the phone; the 10-digit warning may.
+        // numbers never leave the phone; bare 10-digit hard rejected.
         if (state.isSending || !PhoneNumberValidator.validate(state.phoneNumber).canSend) return
         updateCompanionSendUiState {
             it.copy(
@@ -1229,7 +1231,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context = context,
             file = state.file,
             ip = state.serverIp,
-            phone = state.phoneNumber,
+            phone = (PhoneNormaliser.normalise(state.phoneNumber) as? NormalisedPhone.Ok)?.e164Digits ?: return,
             port = sendPort,
             onAccepted = {
                 // 202 accepted is not delivered: keep the waiting state

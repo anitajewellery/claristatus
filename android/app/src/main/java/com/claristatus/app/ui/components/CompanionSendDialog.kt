@@ -307,6 +307,8 @@ fun CompanionSendDialog(
                                             R.string.whatsapp_number_error_leading_zero
                                         PhoneNumberValidation.TOO_SHORT ->
                                             R.string.whatsapp_number_error_too_short
+                                        PhoneNumberValidation.MALFORMED -> R.string.whatsapp_number_error_malformed
+                                        PhoneNumberValidation.MISSING_COUNTRY_CODE -> R.string.whatsapp_number_warning_country_code
                                         PhoneNumberValidation.TOO_LONG ->
                                             R.string.whatsapp_number_error_too_long
                                         else -> R.string.whatsapp_number_error_empty
@@ -316,7 +318,7 @@ fun CompanionSendDialog(
                             )
                             phoneValidation == PhoneNumberValidation.MISSING_COUNTRY_CODE -> Text(
                                 text = stringResource(R.string.whatsapp_number_warning_country_code),
-                                color = WarningYellow
+                                color = ErrorRed
                             )
                             else -> Text(
                                 text = stringResource(R.string.whatsapp_number_hint),
