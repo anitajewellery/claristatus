@@ -635,7 +635,7 @@ fun RecentProjectsCard() {
             Text("Recent projects", color = TextPrimary, fontWeight = FontWeight.Bold)
             items.forEach { item ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(item.label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) { Text(item.label, color = TextSecondary, fontSize = 13.sp); Text(listOf(item.width?.let{"${item.width}×${item.height}"} ?: "dims unknown", item.bitrate?.let{"${it/1000} kbps overall"} ?: "bitrate unknown", item.sizeBytes?.let{"${it/1024} KB"} ?: "size unknown", item.sha256?.take(12) ?: "sha unknown").joinToString(" · "), color = TextSecondary, fontSize = 11.sp) }
                     TextButton(onClick = { repost = item }) { Text("Repost") }
                     TextButton(onClick = {
                         com.claristatus.app.domain.RecentProjects.delete(context, item.id)
