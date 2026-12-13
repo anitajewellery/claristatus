@@ -81,3 +81,12 @@ class PhoneNormaliserTest {
         org.junit.Assert.assertEquals(NormalisedPhone.Ok("201012345678"), PhoneNormaliser.normalise("+20 1012345678"))
     }
 }
+
+class ManualRecipientGuardTest {
+    @org.junit.Test fun editToBDoesNotMatchA() {
+        val a = (PhoneNormaliser.normalise("+91 98765 43210") as NormalisedPhone.Ok).e164Digits
+        val b = (PhoneNormaliser.normalise("0091 87654 32109") as? NormalisedPhone.Ok)?.e164Digits
+        org.junit.Assert.assertNotEquals(a, b)
+        org.junit.Assert.assertEquals(a, (PhoneNormaliser.normalise("00919876543210") as NormalisedPhone.Ok).e164Digits)
+    }
+}
