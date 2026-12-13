@@ -135,9 +135,21 @@ wait_for_app() {
     dismiss_anr || true
     dismiss_permission
     grab_dump
-    if grep -q "Quick Post" /tmp/dump.xml 2>/dev/null && ! grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
-      log "APP READY after ${i}x5s"
-      return 0
+    if grep -q "ClariStatus isn't responding\|$PKG isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "APP ANR (ClariStatus) — failing hard"; return 1
+    fi
+    if grep -q "Quick Post" /tmp/dump.xml 2>/dev/null; then
+      if grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
+        if grep -q "Pixel Launcher isn't responding\|System UI isn't responding" /tmp/dump.xml 2>/dev/null; then
+          log "APP READY after ${i}x5s (launcher/SystemUI ANR exempt)"
+        else
+          log "ANR owner unattributable/other — not ready, keep waiting"
+        fi
+      else
+        log "APP READY after ${i}x5s"
+        return 0
+      fi
+      if grep -q "Pixel Launcher isn't responding\|System UI isn't responding" /tmp/dump.xml 2>/dev/null; then return 0; fi
     fi
     if app_foreground; then fg=yes; else fg=no; fi
     log "wait_for_app attempt $i: home (Quick Post) not visible, foreground=$fg pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
