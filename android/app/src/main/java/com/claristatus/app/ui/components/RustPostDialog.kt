@@ -648,7 +648,7 @@ fun RecentProjectsCard() {
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recent projects", color = TextPrimary, fontWeight = FontWeight.Bold)
+            Text("Recent conversions", color = TextPrimary, fontWeight = FontWeight.Bold)
             items.forEach { item ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) { Text(item.label, color = TextSecondary, fontSize = 13.sp); Text(listOf(item.width?.let{"${item.width}×${item.height}"} ?: "dims unknown", item.bitrate?.let{"${it/1000} kbps overall"} ?: "bitrate unknown", item.sizeBytes?.let{"${it/1024} KB"} ?: "size unknown", item.sha256?.take(12) ?: "sha unknown").joinToString(" · "), color = TextSecondary, fontSize = 11.sp) }
