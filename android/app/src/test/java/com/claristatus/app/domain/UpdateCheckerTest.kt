@@ -13,4 +13,11 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.apkAssetUrl("{}"))
         assertNull(UpdateChecker.apkAssetUrl("{\"browser_download_url\":\"https://x/b.apk\"},{\"browser_download_url\":\"https://x/a.apk\"}"))
     }
+    @Test fun adversarial() {
+        assertFalse(UpdateChecker.isValidTag("v1.1.0-combined-20261213-r9999999"))
+        assertFalse(UpdateChecker.isNewer("v1.1.0-combined-20261213-r14", Int.MAX_VALUE))
+        assertFalse(UpdateChecker.isNewer("", 10))
+        assertEquals(14, UpdateChecker.highestRelease(listOf("v1.1.0-combined-20261213-r13" to false, "junk" to false, "v1.1.0-combined-20261213-r15" to true, "v1.1.0-combined-20261213-r14" to false)))
+        assertNull(UpdateChecker.highestRelease(listOf("junk" to false)))
+    }
 }
