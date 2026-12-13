@@ -221,6 +221,28 @@ back() { adb shell input keyevent 4; sleep 2; }
 # ---------------------------------------------------------------- walk
 adb install -r "$APK" 2>&1 | tee -a "$LOG"
 
+# Seed one RecentProjects entry before first launch so the home
+# screenshots show the RecentProjectsCard populated (it renders
+# nothing when recent-projects.json is absent/empty, which would
+# make the card leg of the UI vote unjudgeable). Mirrors
+# RecentProjects.add(): metadata JSON in filesDir plus the converted
+# copy under filesDir/recent/. Debug APK is debuggable, so run-as
+# can write the app-private files. Fail hard if seeding does not
+# verify — an unseeded green walk is incomplete evidence, not a pass.
+seed_recent() {
+  local now_ms=$(( $(date +%s) * 1000 ))
+  local json="[{\"id\":1,\"label\":\"seed-converted.mp4\",\"path\":\"/data/user/0/$PKG/files/recent/seed-converted.mp4\",\"quality\":\"FHD\",\"createdAt\":$now_ms}]"
+  adb shell run-as "$PKG" sh -c 'mkdir -p files/recent && printf seed > files/recent/seed-converted.mp4' >/dev/null 2>&1 || return 1
+  printf '%s' "$json" | adb shell run-as "$PKG" sh -c 'cat > files/recent-projects.json' >/dev/null 2>&1 || return 1
+  adb shell run-as "$PKG" cat files/recent-projects.json 2>/dev/null | grep -q 'seed-converted.mp4'
+}
+if seed_recent; then
+  log "SEEDED_RECENT=1 (recent-projects.json verified via run-as)"
+else
+  log "SEEDED_RECENT=0 — seeding failed, RecentProjectsCard evidence would be incomplete; failing walk"
+  exit 1
+fi
+
 # Budget-phone screen: force a small 720x1280 frame at density 320 for
 # the whole walk (the emulator itself is also capped at 2048 MB RAM
 # via the workflow's emulator-options).
