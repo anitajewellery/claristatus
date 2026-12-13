@@ -42,7 +42,7 @@ flowchart LR
 
 - [ ] **Variant A home** — branding + tagline in hero, Quick Post primary pill, "WhatsApp · Connected" chip (disconnected = filled "Link WhatsApp"), black band removed, "Edit before you post" heading, search icon removed, Recent projects heading + empty-card fix, tools audit (non-working tools off home). Owner: Friday · Review: Sophi · 🔨 Built 2026-12-13 (Bani confirmed direct), patch in #dev for Jarvis push (Friday token lacks workflow scope), screenshot vote pending — no merge/APK before vote. Tools audit: all wired/working, grid stays, no Save draft button.
 - [x] **Send HD fix** (#59/#61 merged, #63 guard) — phone normaliser wired in, dedupe, test vectors, compile proof ([PR #59](https://github.com/banishwor/claristatus/pull/59), HOLD). Manual number typing with auto-picked country code (Bani, 2026-12-13). Owner: Sophi · Review: Friday.
-- [ ] **Reopen-lag fix** — ungate chip/resume from engine init, phase survives recreation, immediate poll. Owner: Friday · Review: Sophi · ⏸ Same flag park as Variant A.
+- [ ] **Reopen-lag fix** — ungate chip/resume from engine init, phase survives recreation, immediate poll. Owner: Friday · Review: Sophi · 🔨 Built 2026-12-13 stacked on Variant A (Bani confirmed direct), patch in #dev for Jarvis push, compile/emulator proof + screenshot vote pending.
 - [ ] **Delete/replace feasibility** — source-referenced report (revoke API? message id at post time?). Owner: Sophi.
 
 ## Next (approved additions, in order)

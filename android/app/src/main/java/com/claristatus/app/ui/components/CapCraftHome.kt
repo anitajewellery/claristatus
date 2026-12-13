@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -89,88 +90,86 @@ fun CapCraftHome(
     }
 
     CapCraftTheme {
-        Box(modifier.fillMaxSize()) {
-            when (val r = ready) {
-                null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentCyan)
-                }
-                else -> r.fold(
-                    onSuccess = {
-                        val current = editor
-                        if (current == null) {
-                            // The top bar is in-flow, not an overlay: its
-                            // space is reserved above every tab, so it can
-                            // never cover the Projects filters or the Me
-                            // tab's first row. HomeScreen does not expose
-                            // its tab, so reserving space on all tabs is
-                            // the app-side way to keep them uncovered.
-                            Column(Modifier.fillMaxSize()) {
-                                HomeTopBar(
-                                    isLoadingMetadata = isLoadingMetadata,
-                                    onQuickConvert = onQuickConvert
-                                )
-                                // Recent projects (#42) mounted under the
-                                // top bar, mount-only: repost/delete are
-                                // wired inside the card. Height-capped and
-                                // scrollable so a full 20-entry list can
-                                // never squeeze the home below it; renders
-                                // nothing when there are no recents.
-                                Box(
-                                    Modifier.fillMaxWidth()
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp)
-                                ) {
-                                    RecentProjectsCard()
-                                }
-                                Box(
-                                    Modifier.weight(1f).fillMaxWidth()
-                                        .consumeWindowInsets(WindowInsets.statusBars)
-                                        .consumeWindowInsets(WindowInsets.navigationBars)
-                                ) {
-                                    HomeScreen(
-                                        shared = emptyList(),
-                                        consumeShared = {},
-                                        open = { path, incoming, then ->
-                                            editor = Triple(path, incoming, then)
-                                        }
-                                    )
-                                    MediaPickerHost()
-                                }
-                            }
-                        } else {
-                            EditorScreen(
-                                path = current.first,
-                                incoming = current.second,
-                                then = current.third,
-                                close = { editor = null }
-                            )
-                            MediaPickerHost()
-                        }
-                    },
-                    onFailure = {
-                        // Editor engine failed: Quick Post must not be
-                        // blocked by editing, and Settings (linking,
-                        // licences) stays reachable too — the same top
-                        // bar carries both.
-                        Column(Modifier.fillMaxSize()) {
-                            HomeTopBar(
-                                isLoadingMetadata = isLoadingMetadata,
-                                onQuickConvert = onQuickConvert
-                            )
-                            Box(
-                                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "The editor could not start. Quick Post still works.",
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
+        val current = editor
+        if (current != null && ready?.isSuccess == true) {
+            Box(modifier.fillMaxSize()) {
+                EditorScreen(
+                    path = current.first,
+                    incoming = current.second,
+                    then = current.third,
+                    close = { editor = null }
                 )
+                MediaPickerHost()
+            }
+        } else {
+            // Reopen-lag slice: the header (Quick Post + WhatsApp chip +
+            // session resume) composes immediately, never gated on
+            // CapCraftEngine.init. The top bar is in-flow, not an
+            // overlay: its space is reserved above every tab, so it
+            // can never cover the Projects filters or the Me tab's
+            // first row.
+            Column(modifier.fillMaxSize()) {
+                HomeTopBar(
+                    isLoadingMetadata = isLoadingMetadata,
+                    onQuickConvert = onQuickConvert
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (val r = ready) {
+                        null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = AccentCyan)
+                        }
+                        else -> r.fold(
+                            onSuccess = {
+                                Column(Modifier.fillMaxSize()) {
+                                    // Recent conversions (#42) mounted
+                                    // under the top bar, mount-only:
+                                    // repost/delete wired inside the
+                                    // card. Height-capped and scrollable
+                                    // so a full 20-entry list can never
+                                    // squeeze the home below it; renders
+                                    // nothing when there are no recents.
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .heightIn(max = 240.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        RecentProjectsCard()
+                                    }
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth()
+                                            .consumeWindowInsets(WindowInsets.statusBars)
+                                            .consumeWindowInsets(WindowInsets.navigationBars)
+                                    ) {
+                                        HomeScreen(
+                                            shared = emptyList(),
+                                            consumeShared = {},
+                                            open = { path, incoming, then ->
+                                                editor = Triple(path, incoming, then)
+                                            }
+                                        )
+                                        MediaPickerHost()
+                                    }
+                                }
+                            },
+                            onFailure = {
+                                // Editor engine failed: Quick Post must
+                                // not be blocked by editing, and Settings
+                                // stays reachable in the header above.
+                                Box(
+                                    Modifier.fillMaxSize().padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "The editor could not start. Quick Post still works.",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -372,20 +371,39 @@ private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier 
     }
 }
 
-/** Polls the WhatsApp session phase; resumes a saved session once. */
+/**
+ * Polls the WhatsApp session phase; resumes a saved session once.
+ * Seeded from the last known phase and saveable across recreation,
+ * with the first poll immediate (before the resume start), so a
+ * connected session shows connected instantly on reopen while any
+ * reconnect continues in the background.
+ */
 @Composable
 private fun rememberWhatsAppPhase(): String {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by remember { mutableStateOf("starting") }
+    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
     LaunchedEffect(Unit) {
+        suspend fun poll(): String {
+            val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
+            val raw = (res as? NativeResult.Ok)?.value ?: ""
+            return kv(raw, "phase") ?: phase
+        }
+        // Immediate first poll: if the bot is already running (the
+        // common reopen case) this returns the true phase at once.
+        // "not-started" before the resume below must not overwrite a
+        // seeded connected state.
+        val first = poll()
+        if (first != "not-started") {
+            phase = first
+            WhatsAppPhaseCache.lastKnown = first
+        }
         withContext(Dispatchers.IO) {
             SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         }
         while (true) {
-            val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
-            val raw = (res as? NativeResult.Ok)?.value ?: ""
-            phase = kv(raw, "phase") ?: "unknown"
+            phase = poll()
+            WhatsAppPhaseCache.lastKnown = phase
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.

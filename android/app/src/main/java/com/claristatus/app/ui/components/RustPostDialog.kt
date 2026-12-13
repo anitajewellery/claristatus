@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -552,12 +553,22 @@ internal fun parseContacts(raw: String): List<Pair<String, String>> =
         if (t.size == 2 && t[0].isNotBlank() && t[1].isNotBlank()) t[0] to t[1] else null
     }.sortedBy { it.second.lowercase() }
 
+/**
+ * Last known WhatsApp phase, process-wide. Seeds the chip/health card
+ * on recreation so a connected session shows connected instantly
+ * instead of flashing Resuming until the first poll returns
+ * (reopen-lag slice, Jarvis 13 Dec 2026).
+ */
+object WhatsAppPhaseCache {
+    @Volatile var lastKnown: String = "starting"
+}
+
 /** Session health card: connected/resuming/terminal, no phone shown. */
 @Composable
 fun SessionHealthCard() {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by remember { mutableStateOf("—") }
+    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
     var diag by remember { mutableStateOf("") }
     var attempts by remember { mutableStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
@@ -575,9 +586,10 @@ fun SessionHealthCard() {
             val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
             if (res is NativeResult.LibMissing) startError = "WhatsApp library missing"
             val raw = (res as? NativeResult.Ok)?.value ?: ""
-            phase = kv(raw, "phase") ?: "—"
+            phase = kv(raw, "phase") ?: phase
+            WhatsAppPhaseCache.lastKnown = phase
             attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
-            diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
+            diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} disc=${kv(raw, "disconnect_count") ?: "?"} recon=${kv(raw, "reconnect_count") ?: "?"} reason=${kv(raw, "last_disconnect_reason") ?: ""} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
             if (phase in listOf("starting", "disconnected")) {
                 // Bounded trigger: native decides stuck by phase-age,
                 // attempt cap and backoff; reuse is a no-op before that.
