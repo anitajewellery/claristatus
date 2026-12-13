@@ -232,8 +232,8 @@ adb install -r "$APK" 2>&1 | tee -a "$LOG"
 seed_recent() {
   local now_ms=$(( $(date +%s) * 1000 ))
   local json="[{\"id\":1,\"label\":\"seed-converted.mp4\",\"path\":\"/data/user/0/$PKG/files/recent/seed-converted.mp4\",\"quality\":\"FHD\",\"createdAt\":$now_ms}]"
-  adb shell run-as "$PKG" sh -c 'mkdir -p files/recent && printf seed > files/recent/seed-converted.mp4' >/dev/null 2>&1 || return 1
-  printf '%s' "$json" | adb shell run-as "$PKG" sh -c 'cat > files/recent-projects.json' >/dev/null 2>&1 || return 1
+  adb shell run-as "$PKG" sh -c 'mkdir -p files files/recent && printf seed > files/recent/seed-converted.mp4' || return 1
+  printf '%s' "$json" | adb shell run-as "$PKG" sh -c 'cat > files/recent-projects.json' || return 1
   adb shell run-as "$PKG" cat files/recent-projects.json 2>/dev/null | grep -q 'seed-converted.mp4'
 }
 if seed_recent; then
