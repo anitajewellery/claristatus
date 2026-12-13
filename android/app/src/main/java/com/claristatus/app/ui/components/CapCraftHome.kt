@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -341,7 +343,9 @@ private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier 
     )
     val (label, fullLabel, dot) = when (phase) {
         "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", EmeraldPrimary)
-        "checking" -> Triple("Checking connection", "Checking WhatsApp connection", WarningYellow)
+        // Short visible label so the portrait chip never ellipsises;
+        // fullLabel below is the contentDescription screen readers get.
+        "checking" -> Triple("Checking…", "Checking connection", WarningYellow)
         "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", WarningYellow)
         "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", WarningYellow)
         else -> Triple("Link WhatsApp", "Link WhatsApp", ErrorRed)
@@ -350,6 +354,7 @@ private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier 
         color = if (needsLink) AccentCyan else Color.White.copy(alpha = 0.25f),
         shape = RoundedCornerShape(28.dp),
         modifier = modifier.height(56.dp)
+            .semantics(mergeDescendants = true) { contentDescription = fullLabel }
             .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
         Row(
