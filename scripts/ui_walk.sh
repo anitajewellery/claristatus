@@ -396,6 +396,16 @@ adb shell settings put system user_rotation 0
 adb shell settings put system accelerometer_rotation 1
 sleep 3
 
+
+open_settings() {
+  # Settings gear has contentDescription "Settings"; tap_text matches text/desc.
+  if tap_text "Settings"; then sleep 3; return 0; fi
+  log "MISS Settings gear"; return 1
+}
+
+# ---- Settings dialog (default font) ----
+if open_settings; then shot 07b_settings; dumpwin 07b_settings; back; sleep 2; fi
+
 # ---- Home at font_scale 1.3 (budget-phone accessibility) ----
 # Force-stop first, then change font_scale and let the global config
 # change settle before relaunching: launching into the churn on this
@@ -420,6 +430,7 @@ if ! wait_for_app; then
   exit 1
 fi
 shot 08_picker_font130
+if open_settings; then shot 08b_settings_font130; dumpwin 08b_settings_font130; back; sleep 2; fi
 adb shell settings put system font_scale 1.0
 
 log "WALK DONE"
