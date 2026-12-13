@@ -474,6 +474,7 @@ private fun ClariStatusSettingsDialog(
                             }
                         }
                         SettingsRow("Licences", "Open-source licences and notices") { page = "licences" }
+                        UpdateCard()
                         SettingsRow("About ClariStatus", "Version and credits") { page = "about" }
                         message?.let { Text(it, color = ErrorRed) }
                         TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
