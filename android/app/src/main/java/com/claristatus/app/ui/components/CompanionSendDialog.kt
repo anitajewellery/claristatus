@@ -291,8 +291,7 @@ fun CompanionSendDialog(
 
                 // Phone Number Field. Supporting text is always shown:
                 // the format hint normally, an inline error for clearly
-                // malformed input, and a warning (Send stays enabled)
-                // for a bare 10-digit number.
+                // malformed input; bare 10-digit hard rejected.
                 OutlinedTextField(
                     value = state.phoneNumber,
                     onValueChange = onPhoneNumberChange,
@@ -314,10 +313,6 @@ fun CompanionSendDialog(
                                         else -> R.string.whatsapp_number_error_empty
                                     }
                                 ),
-                                color = ErrorRed
-                            )
-                            phoneValidation == PhoneNumberValidation.MISSING_COUNTRY_CODE -> Text(
-                                text = stringResource(R.string.whatsapp_number_warning_country_code),
                                 color = ErrorRed
                             )
                             else -> Text(

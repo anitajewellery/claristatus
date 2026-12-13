@@ -1020,3 +1020,26 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeSendVideoToConta
         Err(e) => jstr(&mut env, &format!("error: {e:#}")),
     }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeRegisterManualContact(
+    mut env: JNIEnv, _c: JClass, e164: JString,
+) -> jstring {
+    let e164 = get_string(&mut env, &e164);
+    if e164.len() < 7 || e164.len() > 15 || !e164.chars().all(|c| c.is_ascii_digit()) {
+        return jstr(&mut env, "error: invalid number");
+    }
+    let guard = state().lock().unwrap();
+    let Some(st) = guard.as_ref() else { return jstr(&mut env, "error: not started"); };
+    let mut shared = st.shared.lock().unwrap();
+    if shared.effective_phase() != "connected" { return jstr(&mut env, "error: not connected"); }
+    let jid = format!("{e164}@s.whatsapp.net");
+    shared.contacts.entry(jid.clone()).or_insert_with(|| e164.clone());
+    if let Some((h, _)) = shared.contact_handles.iter().find(|(_, j)| *j == &jid) {
+        return jstr(&mut env, h);
+    }
+    let mut h = random_handle();
+    while shared.contact_handles.contains_key(&h) { h = random_handle(); }
+    shared.contact_handles.insert(h.clone(), jid);
+    jstr(&mut env, &h)
+}

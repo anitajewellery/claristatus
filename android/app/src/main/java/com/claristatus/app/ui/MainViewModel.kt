@@ -1213,7 +1213,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _companionSendUiState.value ?: return
         // Same gate the dialog's Send button uses: clearly malformed
         // numbers never leave the phone; bare 10-digit hard rejected.
-        if (state.isSending || !PhoneNumberValidator.validate(state.phoneNumber).canSend) return
+        if (state.isSending) return
+        val canonicalPhone = (PhoneNormaliser.normalise(state.phoneNumber) as? NormalisedPhone.Ok)?.e164Digits ?: return
         updateCompanionSendUiState {
             it.copy(
                 isSending = true,
@@ -1231,7 +1232,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context = context,
             file = state.file,
             ip = state.serverIp,
-            phone = (PhoneNormaliser.normalise(state.phoneNumber) as? NormalisedPhone.Ok)?.e164Digits ?: return,
+            phone = canonicalPhone,
             port = sendPort,
             onAccepted = {
                 // 202 accepted is not delivered: keep the waiting state
