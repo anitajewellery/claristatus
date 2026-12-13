@@ -699,7 +699,8 @@ fun UpdateCard() {
     var apkUrl by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    Column {
+    Surface(color = ObsidianCard, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, ObsidianBorder), modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
         TextButton(onClick = {
             apkUrl = null; generation++; val gen = generation
             scope.launch {
@@ -713,11 +714,11 @@ fun UpdateCard() {
                 val releases = segs.mapIndexed { i, m -> Triple(m.groupValues[1], json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length).contains("\"draft\": true"), json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length)) }
                 val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
                 val tag = best?.first ?: ""
-                val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt() }.getOrDefault(Int.MAX_VALUE)
-                if (best != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
+                val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
+                if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
                     apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(best.third)
                     status = if (apkUrl != null) "Update available: $tag" else "Update found but download unavailable — try manual download"
-                } else status = if (best != null && vc != Int.MAX_VALUE && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"
+                } else status = if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"
             }
         }) { Text("Check for updates", color = TextPrimary) }
         status?.let { Text(it, color = TextSecondary, fontSize = 13.sp) }
@@ -727,5 +728,6 @@ fun UpdateCard() {
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
             }) { Text("Download update", color = TextPrimary) }
         }
+    }
     }
 }

@@ -20,4 +20,17 @@ class UpdateCheckerTest {
         assertEquals(14, UpdateChecker.highestRelease(listOf("v1.1.0-combined-20261213-r13" to false, "junk" to false, "v1.1.0-combined-20261213-r15" to true, "v1.1.0-combined-20261213-r14" to false)))
         assertNull(UpdateChecker.highestRelease(listOf("junk" to false)))
     }
+    @Test fun matrix() {
+        assertFalse(UpdateChecker.isValidTag("v1.1.0-combined-20261213-r0"))
+        assertFalse(UpdateChecker.isValidTag("v1.1.0-combined-20261213-r3"))
+        assertTrue(UpdateChecker.isValidTag("v1.1.0-combined-20261213-r999999"))
+        assertFalse(UpdateChecker.isValidTag("v1.1.0-combined-20261213-r1000000"))
+        assertFalse(UpdateChecker.isValidTag("xv1.1.0-combined-20261213-r14"))
+        assertFalse(UpdateChecker.isValidTag("v1.1.0-combined-20261213-r14x"))
+        assertFalse(UpdateChecker.isNewer("v1.1.0-combined-20261213-r14", 0))
+        assertFalse(UpdateChecker.isNewer("v1.1.0-combined-20261213-r12", 10))
+        assertEquals(14, UpdateChecker.highestRelease(listOf("v1.1.0-combined-20261213-r14" to false, "v1.1.0-combined-20261213-r13" to false)))
+        assertNull(UpdateChecker.highestRelease(listOf("v1.1.0-combined-20261213-r14" to true)))
+        assertNull(UpdateChecker.highestRelease(emptyList()))
+    }
 }

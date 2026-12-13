@@ -2,10 +2,10 @@ package com.claristatus.app.domain
 
 /** In-app update: check GitHub releases, prompt, never silent-install. */
 object UpdateChecker {
-    private val tagRegex = Regex("""^v[\d.]+-combined-\d{8}-r(\d{1,6})$""")
-    fun isValidTag(tag: String): Boolean = tagRegex.matches(tag.trim())
+    private val tagRegex = Regex("""^v[\d.]+-combined-\d{8}-r([1-9]\d{0,5})$""")
+    fun isValidTag(tag: String): Boolean = releaseNumber(tag) != null
     fun releaseNumber(tag: String): Int? =
-        tagRegex.matchEntire(tag.trim())?.groupValues?.get(1)?.toIntOrNull()
+        tagRegex.matchEntire(tag.trim())?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it >= 4 }
     /** Highest valid rN among non-draft releases; null = unknown, fail closed. */
     fun highestRelease(tagsAndDraft: List<Pair<String, Boolean>>): Int? =
         tagsAndDraft.filter { !it.second }.mapNotNull { releaseNumber(it.first) }.maxOrNull()
