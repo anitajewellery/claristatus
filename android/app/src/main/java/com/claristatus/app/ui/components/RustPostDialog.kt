@@ -324,7 +324,7 @@ fun RustPostDialog(
                         OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
                             label = { Text("Search contacts") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it },
+                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it; manualError = null },
                             label = { Text("Or type number with country code") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
                         TextButton(onClick = {
@@ -337,7 +337,7 @@ fun RustPostDialog(
                                 }
                             } else manualError = "Invalid number — include country code"
                         }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = TextPrimary) }
-                        manualError?.let { Text(it, color = WarningYellow, fontSize = 13.sp) }
+                        manualError?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
                         contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
                             TextButton(
                                 onClick = { confirmContact = contact },
