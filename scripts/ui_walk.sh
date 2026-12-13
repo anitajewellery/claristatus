@@ -356,6 +356,8 @@ log "EDITOR_REACHED=$EDITOR_REACHED"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 sleep 3
+dismiss_permission
+sleep 2
 shot 07_picker_landscape
 dumpwin 07_picker_landscape
 adb shell settings put system user_rotation 0
